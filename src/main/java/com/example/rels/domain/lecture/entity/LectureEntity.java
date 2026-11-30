@@ -80,6 +80,12 @@ public class LectureEntity {
 	@Column(name = "application_open_at")
 	private LocalDateTime applicationOpenAt;
 
+	public static final int DEFAULT_DURATION_MINUTES = 60;
+
+	/** 강연 진행 시간(분). 60 또는 120. 이 기능 전에 만든 강연은 비어 있어 60분으로 본다. */
+	@Column(name = "duration_minutes")
+	private Integer durationMinutes;
+
 	@Column(name = "total_capacity")
 	private Integer totalCapacity;
 
@@ -200,11 +206,24 @@ public class LectureEntity {
 		this.applicationOpenAt = applicationOpenAt;
 	}
 
-	public LocalDateTime getLectureEndDateTime() {
+	public int getDurationMinutes() {
+		return durationMinutes == null ? DEFAULT_DURATION_MINUTES : durationMinutes;
+	}
+
+	public void updateDurationMinutes(Integer durationMinutes) {
+		this.durationMinutes = durationMinutes;
+	}
+
+	public LocalDateTime getLectureStartDateTime() {
 		if (lectureDate == null || lectureTime == null) {
 			return null;
 		}
 		return lectureDate.atTime(lectureTime);
+	}
+
+	public LocalDateTime getLectureEndDateTime() {
+		LocalDateTime start = getLectureStartDateTime();
+		return start == null ? null : start.plusMinutes(getDurationMinutes());
 	}
 
 	public Integer getTotalCapacity() {
