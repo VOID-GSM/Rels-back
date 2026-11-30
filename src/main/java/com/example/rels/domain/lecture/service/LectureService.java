@@ -61,6 +61,7 @@
 			timeValidator.validateApplicationDeadline(request.lectureDate(), request.lectureTime(), request.applicationDeadline());
 			timeValidator.validateApplicationOpenAt(request.applicationOpenAt(), request.applicationDeadline());
 			timeValidator.validateNewApplicationOpenAt(request.applicationOpenAt(), SchoolTime.now());
+			validateDurationMinutes(request.durationMinutes());
 
 			UserEntity creator = requireUser(userId);
 	
@@ -76,6 +77,9 @@
 			);
 			lecture.setCapacityByGrade(request.capacityByGrade());
 			lecture.updateApplicationOpenAt(request.applicationOpenAt());
+			lecture.updateDurationMinutes(request.durationMinutes() == null
+					? LectureEntity.DEFAULT_DURATION_MINUTES
+					: request.durationMinutes());
 			lecture.updateSpeakers(resolveSpeakers(request.speakerIds()));
 			lecture = lectureRepository.save(lecture);
 			lifecycleHandler.refreshLectureLifecycle(lecture, SchoolTime.now());
@@ -133,6 +137,7 @@
 			validateLectureCapacityRules(request.capacityByGrade(), request.totalCapacity());
 			timeValidator.validateApplicationDeadline(request.lectureDate(), request.lectureTime(), request.applicationDeadline());
 			timeValidator.validateApplicationOpenAt(request.applicationOpenAt(), request.applicationDeadline());
+			validateDurationMinutes(request.durationMinutes());
 	
 			LectureEntity lecture = accessValidator.requireLectureForUpdate(lectureId);
 			accessValidator.validateCreator(lecture, userId, userRole);
@@ -149,6 +154,9 @@
 					request.applicationDeadline()
 			);
 			lecture.updateApplicationOpenAt(request.applicationOpenAt());
+			if (request.durationMinutes() != null) {
+				lecture.updateDurationMinutes(request.durationMinutes());
+			}
 			lecture.updateSpeakers(resolveSpeakers(request.speakerIds()));
 			lifecycleHandler.refreshLectureLifecycle(lecture, SchoolTime.now());
 	
@@ -176,6 +184,12 @@
 	
 			lectureEnrollmentRepository.deleteByLectureId(lectureId);
 			lectureRepository.delete(lecture);
+		}
+	
+		private void validateDurationMinutes(Integer durationMinutes) {
+			if (durationMinutes != null && durationMinutes != 60 && durationMinutes != 120) {
+				throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "강연 진행 시간은 60분 또는 120분만 선택할 수 있습니다.");
+			}
 		}
 	
 		private void validateLectureCapacityRules(Map<Integer, Integer> capacityByGrade, Integer totalCapacity) {
@@ -236,7 +250,9 @@
 					lecture.getCreatedAt(),
 					lecture.getApprovedAt(),
 					new HashMap<>(lecture.getCapacityByGrade()),
-					lecture.getTotalCapacity()
+					lecture.getTotalCapacity(),
+					lecture.getDurationMinutes(),
+					lecture.getLectureEndDateTime()
 			);
 		}
 	
@@ -304,7 +320,9 @@
 					lecture.getCreatedAt(),
 					lecture.getApprovedAt(),
 					new HashMap<>(lecture.getCapacityByGrade()),
-					lecture.getTotalCapacity()
+					lecture.getTotalCapacity(),
+					lecture.getDurationMinutes(),
+					lecture.getLectureEndDateTime()
 			);
 		}
 	
