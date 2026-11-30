@@ -491,4 +491,23 @@ class LectureEnrollmentServiceTest {
         verify(lectureRepository).findByIdForUpdate(1L);
         verify(lectureRepository, never()).findById(any());
     }
+
+    @Test
+    @DisplayName("강연이 시작된 뒤에는 종료 전이라도 수강 신청할 수 없다")
+    void enrollRejectsAfterLectureStart() {
+        UserEntity creator = TestEntityFactory.createUser("creator@test.com", "creator", "1000000000", Role.USER, 1L);
+        LocalDateTime startedAt = LocalDateTime.now(java.time.ZoneId.of("Asia/Seoul")).minusMinutes(10);
+        LectureEntity lecture = TestEntityFactory.createLecture("title", "description", creator, "장소",
+                startedAt.toLocalDate(), startedAt.toLocalTime(), startedAt.minusDays(1), 30, 1L);
+        lecture.open(); // 자정 직후 실행돼 날짜가 어제로 잡혀도 CLOSE로 시작하지 않게 한다
+
+        when(lectureRepository.findByIdForUpdate(1L)).thenReturn(Optional.of(lecture));
+
+        var exception = assertThrows(ResponseStatusException.class, () -> lectureEnrollmentService.enroll(1L, 2L));
+
+        assertEquals(HttpStatus.FORBIDDEN, exception.getStatusCode());
+        assertEquals("이미 종료된 강의입니다.", exception.getReason());
+        assertNotEquals(LectureStatus.CLOSE, lecture.getStatus());
+        verify(lectureEnrollmentRepository, never()).save(any());
+    }
 }

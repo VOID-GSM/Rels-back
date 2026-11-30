@@ -59,6 +59,10 @@ public class LectureEnrollmentService {
 		if (lecture.getStatus() == LectureStatus.CLOSE) {
 			throw new ResponseStatusException(HttpStatus.FORBIDDEN, "이미 종료된 강의입니다.");
 		}
+		LocalDateTime lectureStart = lecture.getLectureStartDateTime();
+		if (lectureStart != null && !now.isBefore(lectureStart)) {
+			throw new ResponseStatusException(HttpStatus.FORBIDDEN, "이미 종료된 강의입니다.");
+		}
 
 		UserEntity user = requireUser(userId);
 		if (lecture.isSpeaker(userId)) {
