@@ -1,0 +1,155 @@
+package com.example.rels.domain.lecture.service;
+
+import java.time.LocalDateTime;
+import java.time.LocalTime;
+import java.util.List;
+
+import org.springframework.beans.factory.annotation.Value;
+import org.springframework.scheduling.annotation.Scheduled;
+import org.springframework.stereotype.Component;
+import org.springframework.transaction.annotation.Transactional;
+
+import com.example.rels.domain.lecture.entity.ApprovalStatus;
+import com.example.rels.domain.lecture.entity.LectureEntity;
+import com.example.rels.domain.lecture.entity.LectureStatus;
+import com.example.rels.domain.lecture.repository.LectureRepository;
+import com.example.rels.global.discord.DiscordBotClient;
+import com.example.rels.global.discord.DiscordEventType;
+
+/**
+ * 시간이 지나야 생기는 디스코드 알림을 1분마다 확인해서 보낸다.
+ * 알림마다 "보낸 시각"을 강연에 남겨 한 번만 보낸다. 명단을 뺀 나머지는 보내지 않고 넘긴 경우에도 남긴다.
+ * 명단 시각은 실제로 보냈을 때만 남기므로, "명단을 보낸 강연 = 개설 확정돼 열린 강연"으로 쓴다.
+ *
+ * 예정 시각에서 10분 넘게 지난 알림은 보내지 않는다. 배포 직후나 서버가 멈췄다 켜졌을 때
+ * 지난 알림이 한꺼번에 나가지 않게 하기 위해서다.
+ */
+@Component
+public class LectureDiscordScheduler {
+
+	private static final long LATE_LIMIT_MINUTES = 10;
+
+	private final LectureRepository lectureRepository;
+	private final LectureTimeValidator timeValidator;
+	private final LectureDiscordEvents discordEvents;
+	private final DiscordBotClient botClient;
+	private final LocalTime reminderTime;
+
+	public LectureDiscordScheduler(LectureRepository lectureRepository,
+								   LectureTimeValidator timeValidator,
+								   LectureDiscordEvents discordEvents,
+								   DiscordBotClient botClient,
+								   @Value("${discord.reminder-time:19:00}") String reminderTime) {
+		this.lectureRepository = lectureRepository;
+		this.timeValidator = timeValidator;
+		this.discordEvents = discordEvents;
+		this.botClient = botClient;
+		this.reminderTime = LocalTime.parse(reminderTime);
+	}
+
+	@Scheduled(fixedDelayString = "${rels.discord.sync-delay-ms:60000}")
+	@Transactional
+	public void notifyLectureEvents() {
+		notifyLectureEvents(SchoolTime.now());
+	}
+
+	/** 기준 시각을 받아 처리한다. 테스트에서 시각을 고정하려고 분리했다. */
+	@Transactional
+	public void notifyLectureEvents(LocalDateTime now) {
+		if (!botClient.isEnabled()) {
+			return;
+		}
+		List<LectureEntity> lectures = lectureRepository.findAllByApprovalStatusAndEndedNotifiedAtIsNull(ApprovalStatus.APPROVED);
+		for (LectureEntity lecture : lectures) {
+			notifyApplicationOpened(lecture, now);
+			notifyConfirmed(lecture, now);
+			notifyRoster(lecture, now);
+			notifyReminder(lecture, now);
+			notifyEnded(lecture, now);
+		}
+	}
+
+	/** 신청 시작 시각이 되면 알린다. */
+	void notifyApplicationOpened(LectureEntity lecture, LocalDateTime now) {
+		if (lecture.getOpenNotifiedAt() != null) {
+			return;
+		}
+		LocalDateTime openTime = timeValidator.resolveApplicationOpenTime(lecture);
+		if (now.isBefore(openTime)) {
+			return;
+		}
+		if (!isLate(openTime, now)) {
+			discordEvents.publish(DiscordEventType.APPLICATION_OPENED, lecture);
+		}
+		lecture.markOpenNotified(now);
+	}
+
+	/** 10명이 모여 CONFIRMED가 되면 알린다. 이미 시작한 강연이면 보내지 않는다. */
+	void notifyConfirmed(LectureEntity lecture, LocalDateTime now) {
+		if (lecture.getConfirmedNotifiedAt() != null || lecture.getStatus() != LectureStatus.CONFIRMED) {
+			return;
+		}
+		if (!hasStarted(lecture, now)) {
+			discordEvents.publish(DiscordEventType.LECTURE_CONFIRMED, lecture);
+		}
+		lecture.markConfirmedNotified(now);
+	}
+
+	/**
+	 * 신청 마감이 지나 개설이 확정되면 담당 선생님께 명단을 보낸다.
+	 * 마감 때 미달이었다가 학생회가 대기자를 받아 확정되면 그때 보낸다. 시작할 때까지 확정되지 않으면 보내지 않는다.
+	 */
+	void notifyRoster(LectureEntity lecture, LocalDateTime now) {
+		LocalDateTime deadline = lecture.getApplicationDeadline();
+		if (lecture.getRosterNotifiedAt() != null || deadline == null || now.isBefore(deadline)) {
+			return;
+		}
+		if (lecture.getStatus() == LectureStatus.CONFIRMED && !hasStarted(lecture, now)) {
+			discordEvents.publishWithRoster(DiscordEventType.APPLICATION_CLOSED, lecture);
+			lecture.markRosterNotified(now);
+		}
+	}
+
+	/**
+	 * 강연 당일 정해진 시각(기본 19:00)에 참여 안내를 보낸다. 개설 확정된 강연만 보낸다.
+	 * 릴스는 화요일 야자 시간(19:00 이후)에만 열리므로 강연 시작 전에 보내진다.
+	 */
+	void notifyReminder(LectureEntity lecture, LocalDateTime now) {
+		LocalDateTime start = lecture.getLectureStartDateTime();
+		if (lecture.getReminderNotifiedAt() != null || start == null) {
+			return;
+		}
+		LocalDateTime remindAt = lecture.getLectureDate().atTime(reminderTime);
+		if (now.isBefore(remindAt)) {
+			return;
+		}
+		if (lecture.getStatus() == LectureStatus.CONFIRMED && now.isBefore(start)) {
+			discordEvents.publishWithRoster(DiscordEventType.LECTURE_REMINDER, lecture);
+		}
+		lecture.markReminderNotified(now);
+	}
+
+	/**
+	 * 실제로 열린 강연(명단을 보낸 강연)이 끝나면 연사에게 소감 요청을 보낸다.
+	 * 마감 전 잠깐 10명을 넘었다가 취소로 미달된 강연은 열리지 않았으므로 보내지 않는다.
+	 */
+	void notifyEnded(LectureEntity lecture, LocalDateTime now) {
+		LocalDateTime end = lecture.getLectureEndDateTime();
+		if (end == null || now.isBefore(end)) {
+			return;
+		}
+		if (lecture.getRosterNotifiedAt() != null && !isLate(end, now)) {
+			discordEvents.publish(DiscordEventType.LECTURE_ENDED, lecture);
+		}
+		lecture.markEndedNotified(now);
+	}
+
+	private boolean hasStarted(LectureEntity lecture, LocalDateTime now) {
+		LocalDateTime start = lecture.getLectureStartDateTime();
+		return start != null && !now.isBefore(start);
+	}
+
+	private boolean isLate(LocalDateTime dueAt, LocalDateTime now) {
+		return now.isAfter(dueAt.plusMinutes(LATE_LIMIT_MINUTES));
+	}
+}
