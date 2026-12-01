@@ -13,6 +13,7 @@ import com.example.rels.domain.lecture.repository.LectureEnrollmentCountProjecti
 import com.example.rels.domain.lecture.repository.LectureEnrollmentRepository;
 import com.example.rels.domain.lecture.repository.LectureRepository;
 import com.example.rels.domain.lecture.service.LectureAccessValidator;
+import com.example.rels.domain.lecture.service.LectureDiscordEvents;
 import com.example.rels.domain.lecture.service.LectureLifecycleHandler;
 import com.example.rels.domain.lecture.service.LectureService;
 import com.example.rels.domain.lecture.service.LectureTimeValidator;
@@ -61,6 +62,9 @@ class LectureServiceTest {
 	@Mock
 	private LectureTimeValidator timeValidator;
 
+	@Mock
+	private LectureDiscordEvents discordEvents;
+
 	private LectureLifecycleHandler lifecycleHandler;
 
 	private LectureService lectureService;
@@ -74,7 +78,8 @@ class LectureServiceTest {
 				userRepository,
 				timeValidator,
 				lifecycleHandler,
-				new LectureAccessValidator(lectureRepository)
+				new LectureAccessValidator(lectureRepository),
+				discordEvents
 		);
 	}
 
@@ -479,5 +484,41 @@ class LectureServiceTest {
 		assertEquals(HttpStatus.BAD_REQUEST, exception.getStatusCode());
 		assertEquals("강연이 시작된 뒤에는 진행 시간을 바꿀 수 없습니다.", exception.getReason());
 		assertEquals(60, lecture.getDurationMinutes());
+	}
+
+	@Test
+	@DisplayName("강연을 만들면 학생회 채널로 접수 알림을 발행한다.")
+	void createLecturePublishesSubmittedEvent() {
+		UserEntity creator = TestEntityFactory.createUser("creator@test.com", "creator", "1000000000", Role.USER, 1L);
+		var request = new LectureCreateRequest("title", "description", null, 20, "장소", LocalDate.now().plusDays(1), LocalTime.NOON, LocalDateTime.now().plusHours(12), null, Set.of(), null);
+
+		when(userRepository.findById(1L)).thenReturn(Optional.of(creator));
+		when(lectureRepository.save(any(LectureEntity.class))).thenAnswer(invocation -> {
+			LectureEntity lecture = invocation.getArgument(0);
+			TestEntityFactory.setId(lecture, 1L);
+			return lecture;
+		});
+		lenient().when(lectureEnrollmentRepository.countByLectureIdAndStatus(eq(1L), any())).thenReturn(0L);
+		lenient().when(lectureEnrollmentRepository.findByLectureIdAndUserId(1L, 1L)).thenReturn(Optional.empty());
+
+		lectureService.createLecture(1L, request);
+
+		verify(discordEvents).publish(eq(com.example.rels.global.discord.DiscordEventType.LECTURE_SUBMITTED), any(LectureEntity.class));
+	}
+
+	@Test
+	@DisplayName("승인 대기 강연을 승인할 때만 승인 알림을 발행한다.")
+	void updateLectureApprovalPublishesApprovedEventOnlyOnTransition() {
+		UserEntity creator = TestEntityFactory.createUser("creator@test.com", "creator", "1000000000", Role.USER, 1L);
+		LectureEntity lecture = TestEntityFactory.createLecture("title", "description", creator, "장소", LocalDate.now().plusDays(3), LocalTime.NOON, LocalDateTime.now().plusDays(2), 20, 1L);
+		lecture.updateApprovalStatus(ApprovalStatus.PENDING, null);
+
+		when(lectureRepository.findByIdForUpdate(1L)).thenReturn(Optional.of(lecture));
+		lenient().when(lectureEnrollmentRepository.countByLectureIdAndStatus(eq(1L), any())).thenReturn(0L);
+
+		lectureService.updateLectureApproval(1L, Role.ADMIN, new LectureApprovalRequest(ApprovalStatus.APPROVED, null));
+		lectureService.updateLectureApproval(1L, Role.ADMIN, new LectureApprovalRequest(ApprovalStatus.APPROVED, null));
+
+		verify(discordEvents, times(1)).publish(com.example.rels.global.discord.DiscordEventType.LECTURE_APPROVED, lecture);
 	}
 }
