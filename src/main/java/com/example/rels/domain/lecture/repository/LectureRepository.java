@@ -41,4 +41,7 @@ public interface LectureRepository extends JpaRepository<LectureEntity, Long> {
 	Page<LectureEntity> findAllByOrderByCreatedAtDesc(Pageable pageable);
 
 	List<LectureEntity> findAllByStatusNot(LectureStatus status);
+
+	/** 디스코드 알림 스케줄러용: 승인됐고 종료 알림까지 끝나지 않은 강연 */
+	List<LectureEntity> findAllByApprovalStatusAndEndedNotifiedAtIsNull(ApprovalStatus approvalStatus);
 }
