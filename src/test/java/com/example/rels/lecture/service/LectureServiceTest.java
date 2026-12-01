@@ -397,4 +397,87 @@ class LectureServiceTest {
 		var exception = assertThrows(ResponseStatusException.class, () -> lectureService.createLecture(1L, request));
 		assertEquals(HttpStatus.BAD_REQUEST, exception.getStatusCode());
 	}
+
+	@Test
+	@DisplayName("강연 생성 시 진행 시간 120분을 저장한다.")
+	void createLectureStoresTwoHourDuration() {
+		UserEntity creator = TestEntityFactory.createUser("creator@test.com", "creator", "1000000000", Role.USER, 1L);
+		var request = new LectureCreateRequest("title", "description", null, 20, "장소", LocalDate.now().plusDays(1), LocalTime.NOON, LocalDateTime.now().plusHours(12), null, Set.of(), 120);
+
+		when(userRepository.findById(1L)).thenReturn(Optional.of(creator));
+		when(lectureRepository.save(any(LectureEntity.class))).thenAnswer(invocation -> {
+			LectureEntity lecture = invocation.getArgument(0);
+			TestEntityFactory.setId(lecture, 1L);
+			return lecture;
+		});
+		lenient().when(lectureEnrollmentRepository.countByLectureIdAndStatus(eq(1L), any())).thenReturn(0L);
+		lenient().when(lectureEnrollmentRepository.findByLectureIdAndUserId(1L, 1L)).thenReturn(Optional.empty());
+
+		LectureDetailResponse response = lectureService.createLecture(1L, request);
+
+		assertEquals(120, response.durationMinutes());
+		assertEquals(LocalDate.now().plusDays(1).atTime(14, 0), response.lectureEndDateTime());
+	}
+
+	@Test
+	@DisplayName("강연 수정 시 진행 시간을 보내지 않으면 기존 값을 유지한다.")
+	void updateLectureKeepsDurationWhenNull() {
+		UserEntity creator = TestEntityFactory.createUser("creator@test.com", "creator", "1000000000", Role.USER, 1L);
+		LectureEntity lecture = TestEntityFactory.createLecture("title", "description", creator, "장소", LocalDate.now().plusDays(3), LocalTime.NOON, LocalDateTime.now().plusDays(2), 20, 1L);
+		lecture.updateDurationMinutes(120);
+		LectureUpdateRequest request = new LectureUpdateRequest("new title", "description", null, 20, "장소", LocalDate.now().plusDays(3), LocalTime.NOON, LocalDateTime.now().plusDays(2), null, Set.of(), null);
+
+		when(lectureRepository.findByIdForUpdate(1L)).thenReturn(Optional.of(lecture));
+		lenient().when(lectureEnrollmentRepository.countByLectureIdAndStatus(eq(1L), any())).thenReturn(0L);
+		lenient().when(lectureEnrollmentRepository.findByLectureIdAndUserId(1L, 1L)).thenReturn(Optional.empty());
+
+		LectureDetailResponse response = lectureService.updateLecture(1L, 1L, Role.USER, request);
+
+		assertEquals(120, response.durationMinutes());
+	}
+
+	@Test
+	@DisplayName("강연 시작 전에는 진행 시간을 120분으로 바꿀 수 있다.")
+	void updateLectureChangesDurationBeforeStart() {
+		UserEntity creator = TestEntityFactory.createUser("creator@test.com", "creator", "1000000000", Role.USER, 1L);
+		LectureEntity lecture = TestEntityFactory.createLecture("title", "description", creator, "장소", LocalDate.now().plusDays(3), LocalTime.NOON, LocalDateTime.now().plusDays(2), 20, 1L);
+		LectureUpdateRequest request = new LectureUpdateRequest("title", "description", null, 20, "장소", LocalDate.now().plusDays(3), LocalTime.NOON, LocalDateTime.now().plusDays(2), null, Set.of(), 120);
+
+		when(lectureRepository.findByIdForUpdate(1L)).thenReturn(Optional.of(lecture));
+		lenient().when(lectureEnrollmentRepository.countByLectureIdAndStatus(eq(1L), any())).thenReturn(0L);
+		lenient().when(lectureEnrollmentRepository.findByLectureIdAndUserId(1L, 1L)).thenReturn(Optional.empty());
+
+		LectureDetailResponse response = lectureService.updateLecture(1L, 1L, Role.USER, request);
+
+		assertEquals(120, response.durationMinutes());
+		assertEquals(LocalDate.now().plusDays(3).atTime(14, 0), response.lectureEndDateTime());
+	}
+
+	@Test
+	@DisplayName("강연 수정 시 진행 시간이 60분 또는 120분이 아니면 거절한다.")
+	void updateLectureRejectsInvalidDuration() {
+		LectureUpdateRequest request = new LectureUpdateRequest("title", "description", null, 20, "장소", LocalDate.now().plusDays(3), LocalTime.NOON, LocalDateTime.now().plusDays(2), null, Set.of(), 90);
+
+		var exception = assertThrows(ResponseStatusException.class, () -> lectureService.updateLecture(1L, 1L, Role.USER, request));
+		assertEquals(HttpStatus.BAD_REQUEST, exception.getStatusCode());
+	}
+
+	@Test
+	@DisplayName("강연이 시작된 뒤에는 진행 시간을 바꿀 수 없다.")
+	void updateLectureRejectsDurationChangeAfterStart() {
+		UserEntity creator = TestEntityFactory.createUser("creator@test.com", "creator", "1000000000", Role.USER, 1L);
+		LocalDateTime startedAt = LocalDateTime.now(java.time.ZoneId.of("Asia/Seoul")).minusMinutes(10);
+		LectureEntity lecture = TestEntityFactory.createLecture("title", "description", creator, "장소",
+				startedAt.toLocalDate(), startedAt.toLocalTime(), startedAt.minusDays(1), 20, 1L);
+		lecture.open();
+		LectureUpdateRequest request = new LectureUpdateRequest("title", "description", null, 20, "장소",
+				startedAt.toLocalDate(), startedAt.toLocalTime(), startedAt.minusDays(1), null, Set.of(), 120);
+
+		when(lectureRepository.findByIdForUpdate(1L)).thenReturn(Optional.of(lecture));
+
+		var exception = assertThrows(ResponseStatusException.class, () -> lectureService.updateLecture(1L, 1L, Role.USER, request));
+		assertEquals(HttpStatus.BAD_REQUEST, exception.getStatusCode());
+		assertEquals("강연이 시작된 뒤에는 진행 시간을 바꿀 수 없습니다.", exception.getReason());
+		assertEquals(60, lecture.getDurationMinutes());
+	}
 }
