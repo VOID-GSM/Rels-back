@@ -42,11 +42,14 @@ class NoticeServiceTest {
     @Mock
     private UserRepository userRepository;
 
+    @Mock
+    private org.springframework.context.ApplicationEventPublisher eventPublisher;
+
     private NoticeService noticeService;
 
     @BeforeEach
     void setUp() {
-        noticeService = new NoticeService(noticeRepository, userRepository);
+        noticeService = new NoticeService(noticeRepository, userRepository, eventPublisher);
     }
 
     @Test
@@ -140,5 +143,23 @@ class NoticeServiceTest {
         } catch (ReflectiveOperationException e) {
             throw new IllegalStateException("failed to set updatedAt", e);
         }
+    }
+
+    @Test
+    void createNoticePublishesDiscordEvent() {
+        UserEntity admin = new UserEntity("admin@test.com", "admin", "1000000000", Role.ADMIN);
+        setId(admin, 10L);
+
+        when(userRepository.findById(10L)).thenReturn(Optional.of(admin));
+        when(noticeRepository.save(org.mockito.Mockito.any(NoticeEntity.class)))
+                .thenAnswer(invocation -> {
+                    NoticeEntity notice = invocation.getArgument(0);
+                    setId(notice, 1L);
+                    return notice;
+                });
+
+        noticeService.createNotice(10L, new NoticeCreateRequest("notice", "content"));
+
+        verify(eventPublisher).publishEvent(com.example.rels.global.discord.DiscordEvent.ofNotice("notice", "content"));
     }
 }
