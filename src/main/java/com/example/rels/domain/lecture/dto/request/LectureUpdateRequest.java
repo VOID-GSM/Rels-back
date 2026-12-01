@@ -21,6 +21,7 @@ public record LectureUpdateRequest(
 		@NotNull LocalTime lectureTime,
 		@NotNull LocalDateTime applicationDeadline,
 		LocalDateTime applicationOpenAt,
-		Set<@NotNull Long> speakerIds
+		Set<@NotNull Long> speakerIds,
+		Integer durationMinutes
 ) {
 }

@@ -15,6 +15,8 @@ public record MyCreatedLectureResponse(
 		LocalDate lectureDate,
 		LocalTime lectureTime,
 		LocalDateTime applicationDeadline,
-		LocalDateTime createdAt) {
+		LocalDateTime createdAt,
+		int durationMinutes,
+		LocalDateTime lectureEndDateTime) {
 }
 

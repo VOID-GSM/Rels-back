@@ -61,6 +61,7 @@
 			timeValidator.validateApplicationDeadline(request.lectureDate(), request.lectureTime(), request.applicationDeadline());
 			timeValidator.validateApplicationOpenAt(request.applicationOpenAt(), request.applicationDeadline());
 			timeValidator.validateNewApplicationOpenAt(request.applicationOpenAt(), SchoolTime.now());
+			validateDurationMinutes(request.durationMinutes());
 
 			UserEntity creator = requireUser(userId);
 	
@@ -76,6 +77,9 @@
 			);
 			lecture.setCapacityByGrade(request.capacityByGrade());
 			lecture.updateApplicationOpenAt(request.applicationOpenAt());
+			lecture.updateDurationMinutes(request.durationMinutes() == null
+					? LectureEntity.DEFAULT_DURATION_MINUTES
+					: request.durationMinutes());
 			lecture.updateSpeakers(resolveSpeakers(request.speakerIds()));
 			lecture = lectureRepository.save(lecture);
 			lifecycleHandler.refreshLectureLifecycle(lecture, SchoolTime.now());
@@ -133,10 +137,12 @@
 			validateLectureCapacityRules(request.capacityByGrade(), request.totalCapacity());
 			timeValidator.validateApplicationDeadline(request.lectureDate(), request.lectureTime(), request.applicationDeadline());
 			timeValidator.validateApplicationOpenAt(request.applicationOpenAt(), request.applicationDeadline());
+			validateDurationMinutes(request.durationMinutes());
 	
 			LectureEntity lecture = accessValidator.requireLectureForUpdate(lectureId);
 			accessValidator.validateCreator(lecture, userId, userRole);
 			validateApplicationOpenAtChange(lecture, request.applicationOpenAt());
+			validateDurationChange(lecture, request.durationMinutes());
 
 			lecture.updateAllDetails(
 					request.title(),
@@ -149,12 +155,29 @@
 					request.applicationDeadline()
 			);
 			lecture.updateApplicationOpenAt(request.applicationOpenAt());
+			if (request.durationMinutes() != null) {
+				lecture.updateDurationMinutes(request.durationMinutes());
+			}
 			lecture.updateSpeakers(resolveSpeakers(request.speakerIds()));
 			lifecycleHandler.refreshLectureLifecycle(lecture, SchoolTime.now());
 	
 			return toLectureDetail(lecture, userId);
 		}
 	
+		/**
+		 * 진행 시간을 바꿀 때만 본다. 그대로 다시 보낸 값은 통과시킨다.
+		 * 강연이 시작된 뒤에 바꾸면 이미 CLOSE된 상태와 새 종료 시각이 어긋나거나, 진행 중인 강연이 바로 CLOSE되므로 막는다.
+		 */
+		private void validateDurationChange(LectureEntity lecture, Integer requestedDuration) {
+			if (requestedDuration == null || requestedDuration == lecture.getDurationMinutes()) {
+				return;
+			}
+			LocalDateTime lectureStart = lecture.getLectureStartDateTime();
+			if (lectureStart != null && !SchoolTime.now().isBefore(lectureStart)) {
+				throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "강연이 시작된 뒤에는 진행 시간을 바꿀 수 없습니다.");
+			}
+		}
+
 		/**
 		 * 신청 시작 시각을 바꿀 때만 본다. 그대로 다시 보낸 값은 이미 지난 시각이어도 통과시킨다.
 		 * 이미 신청한 학생이 있으면 바꿀 수 없다. 먼저 신청한 학생과 새 기준이 어긋나기 때문이다.
@@ -176,6 +199,12 @@
 	
 			lectureEnrollmentRepository.deleteByLectureId(lectureId);
 			lectureRepository.delete(lecture);
+		}
+	
+		private void validateDurationMinutes(Integer durationMinutes) {
+			if (durationMinutes != null && durationMinutes != 60 && durationMinutes != 120) {
+				throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "강연 진행 시간은 60분 또는 120분만 선택할 수 있습니다.");
+			}
 		}
 	
 		private void validateLectureCapacityRules(Map<Integer, Integer> capacityByGrade, Integer totalCapacity) {
@@ -236,7 +265,9 @@
 					lecture.getCreatedAt(),
 					lecture.getApprovedAt(),
 					new HashMap<>(lecture.getCapacityByGrade()),
-					lecture.getTotalCapacity()
+					lecture.getTotalCapacity(),
+					lecture.getDurationMinutes(),
+					lecture.getLectureEndDateTime()
 			);
 		}
 	
@@ -304,7 +335,9 @@
 					lecture.getCreatedAt(),
 					lecture.getApprovedAt(),
 					new HashMap<>(lecture.getCapacityByGrade()),
-					lecture.getTotalCapacity()
+					lecture.getTotalCapacity(),
+					lecture.getDurationMinutes(),
+					lecture.getLectureEndDateTime()
 			);
 		}
 	
@@ -351,7 +384,9 @@
 								enrollment.getLecture().getLectureDate(),
 								enrollment.getLecture().getLectureTime(),
 								enrollment.getLecture().getApplicationDeadline(),
-								enrollment.getRequestedAt()
+								enrollment.getRequestedAt(),
+								enrollment.getLecture().getDurationMinutes(),
+								enrollment.getLecture().getLectureEndDateTime()
 						);
 					})
 					.toList();
@@ -369,7 +404,9 @@
 							lecture.getLectureDate(),
 							lecture.getLectureTime(),
 							lecture.getApplicationDeadline(),
-							lecture.getCreatedAt()
+							lecture.getCreatedAt(),
+							lecture.getDurationMinutes(),
+							lecture.getLectureEndDateTime()
 					))
 					.toList();
 	
