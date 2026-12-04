@@ -20,6 +20,7 @@ import com.example.rels.domain.lecture.service.LectureTimeValidator;
 import com.example.rels.domain.user.entity.Role;
 import com.example.rels.domain.user.entity.UserEntity;
 import com.example.rels.domain.user.repository.UserRepository;
+import com.example.rels.global.discord.DiscordEventType;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -503,7 +504,7 @@ class LectureServiceTest {
 
 		lectureService.createLecture(1L, request);
 
-		verify(discordEvents).publish(eq(com.example.rels.global.discord.DiscordEventType.LECTURE_SUBMITTED), any(LectureEntity.class));
+		verify(discordEvents).publish(eq(DiscordEventType.LECTURE_SUBMITTED), any(LectureEntity.class));
 	}
 
 	@Test
@@ -519,6 +520,6 @@ class LectureServiceTest {
 		lectureService.updateLectureApproval(1L, Role.ADMIN, new LectureApprovalRequest(ApprovalStatus.APPROVED, null));
 		lectureService.updateLectureApproval(1L, Role.ADMIN, new LectureApprovalRequest(ApprovalStatus.APPROVED, null));
 
-		verify(discordEvents, times(1)).publish(com.example.rels.global.discord.DiscordEventType.LECTURE_APPROVED, lecture);
+		verify(discordEvents, times(1)).publish(DiscordEventType.LECTURE_APPROVED, lecture);
 	}
 }

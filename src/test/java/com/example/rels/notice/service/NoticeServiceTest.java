@@ -2,6 +2,7 @@ package com.example.rels.notice.service;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
@@ -32,6 +33,7 @@ import com.example.rels.domain.notice.dto.NoticeSummaryResponse;
 import com.example.rels.domain.notice.dto.NoticeUpdateRequest;
 import com.example.rels.domain.notice.entity.NoticeEntity;
 import com.example.rels.domain.notice.repository.NoticeRepository;
+import com.example.rels.global.discord.DiscordEvent;
 
 @ExtendWith(MockitoExtension.class)
 class NoticeServiceTest {
@@ -58,7 +60,7 @@ class NoticeServiceTest {
         setId(admin, 10L);
 
         when(userRepository.findById(10L)).thenReturn(Optional.of(admin));
-        when(noticeRepository.save(org.mockito.Mockito.any(NoticeEntity.class)))
+        when(noticeRepository.save(any(NoticeEntity.class)))
                 .thenAnswer(invocation -> {
                     NoticeEntity notice = invocation.getArgument(0);
                     setId(notice, 1L);
@@ -151,7 +153,7 @@ class NoticeServiceTest {
         setId(admin, 10L);
 
         when(userRepository.findById(10L)).thenReturn(Optional.of(admin));
-        when(noticeRepository.save(org.mockito.Mockito.any(NoticeEntity.class)))
+        when(noticeRepository.save(any(NoticeEntity.class)))
                 .thenAnswer(invocation -> {
                     NoticeEntity notice = invocation.getArgument(0);
                     setId(notice, 1L);
@@ -160,6 +162,6 @@ class NoticeServiceTest {
 
         noticeService.createNotice(10L, new NoticeCreateRequest("notice", "content"));
 
-        verify(eventPublisher).publishEvent(com.example.rels.global.discord.DiscordEvent.ofNotice("notice", "content"));
+        verify(eventPublisher).publishEvent(DiscordEvent.ofNotice("notice", "content"));
     }
 }

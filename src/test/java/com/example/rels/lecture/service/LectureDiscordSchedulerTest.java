@@ -19,6 +19,7 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
+import org.springframework.test.util.ReflectionTestUtils;
 
 import com.example.rels.domain.lecture.entity.ApprovalStatus;
 import com.example.rels.domain.lecture.entity.LectureEntity;
@@ -98,6 +99,20 @@ class LectureDiscordSchedulerTest {
         given(lecture);
 
         scheduler().notifyLectureEvents(LocalDateTime.of(2026, 12, 2, 16, 31));
+
+        verify(discordEvents, never()).publish(eq(DiscordEventType.APPLICATION_OPENED), any());
+        assertNotNull(lecture.getOpenNotifiedAt());
+    }
+
+    @Test
+    @DisplayName("신청 시작 시각이 지난 뒤 승인됐으면 승인 알림이 대신하므로 신청 시작 알림을 보내지 않는다")
+    void skipsApplicationOpenedWhenApprovedAfterOpenTime() {
+        LectureEntity lecture = lecture(LectureStatus.OPEN);
+        // 서버 시각(UTC) 07:25 = 학교 시각 16:25, 신청 시작(16:20) 이후 승인
+        ReflectionTestUtils.setField(lecture, "approvedAt", LocalDateTime.of(2026, 12, 2, 7, 25));
+        given(lecture);
+
+        scheduler().notifyLectureEvents(LocalDateTime.of(2026, 12, 2, 16, 26));
 
         verify(discordEvents, never()).publish(eq(DiscordEventType.APPLICATION_OPENED), any());
         assertNotNull(lecture.getOpenNotifiedAt());
