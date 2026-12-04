@@ -10,7 +10,7 @@ import org.springframework.web.client.RestClient;
 
 /**
  * 디스코드 봇의 /events로 알림을 보낸다.
- * 봇 주소(discord.bot-url)가 비어 있으면 아무것도 하지 않는다. 실패해도 예외를 밖으로 던지지 않는다.
+ * 봇 주소(rels.discord.bot-url)가 비어 있으면 아무것도 하지 않는다. 실패해도 예외를 밖으로 던지지 않는다.
  */
 @Component
 public class DiscordBotClient {
@@ -21,8 +21,8 @@ public class DiscordBotClient {
 	private final boolean enabled;
 
 	public DiscordBotClient(RestClient.Builder builder,
-							@Value("${discord.bot-url:}") String botUrl,
-							@Value("${discord.bot-token:}") String botToken) {
+							@Value("${rels.discord.bot-url:}") String botUrl,
+							@Value("${rels.discord.bot-token:}") String botToken) {
 		this.enabled = botUrl != null && !botUrl.isBlank();
 
 		SimpleClientHttpRequestFactory requestFactory = new SimpleClientHttpRequestFactory();
