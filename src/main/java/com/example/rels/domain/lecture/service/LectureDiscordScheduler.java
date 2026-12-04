@@ -4,6 +4,8 @@ import java.time.LocalDateTime;
 import java.time.LocalTime;
 import java.util.List;
 
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Component;
@@ -27,6 +29,7 @@ import com.example.rels.global.discord.DiscordEventType;
 @Component
 public class LectureDiscordScheduler {
 
+	private static final Logger log = LoggerFactory.getLogger(LectureDiscordScheduler.class);
 	private static final long LATE_LIMIT_MINUTES = 10;
 
 	private final LectureRepository lectureRepository;
@@ -39,7 +42,7 @@ public class LectureDiscordScheduler {
 								   LectureTimeValidator timeValidator,
 								   LectureDiscordEvents discordEvents,
 								   DiscordBotClient botClient,
-								   @Value("${discord.reminder-time:19:00}") String reminderTime) {
+								   @Value("${rels.discord.reminder-time:19:00}") String reminderTime) {
 		this.lectureRepository = lectureRepository;
 		this.timeValidator = timeValidator;
 		this.discordEvents = discordEvents;
@@ -69,7 +72,10 @@ public class LectureDiscordScheduler {
 		}
 	}
 
-	/** 신청 시작 시각이 되면 알린다. */
+	/**
+	 * 신청 시작 시각이 되면 알린다.
+	 * 신청 시작 시각이 지난 뒤에 승인됐으면 승인 알림이 신청 시작 알림을 대신하므로 보내지 않는다.
+	 */
 	void notifyApplicationOpened(LectureEntity lecture, LocalDateTime now) {
 		if (lecture.getOpenNotifiedAt() != null) {
 			return;
@@ -78,7 +84,7 @@ public class LectureDiscordScheduler {
 		if (now.isBefore(openTime)) {
 			return;
 		}
-		if (!isLate(openTime, now)) {
+		if (!isLate(openTime, now) && !isApprovedAfter(lecture, openTime)) {
 			discordEvents.publish(DiscordEventType.APPLICATION_OPENED, lecture);
 		}
 		lecture.markOpenNotified(now);
@@ -123,8 +129,13 @@ public class LectureDiscordScheduler {
 		if (now.isBefore(remindAt)) {
 			return;
 		}
-		if (lecture.getStatus() == LectureStatus.CONFIRMED && now.isBefore(start)) {
-			discordEvents.publishWithRoster(DiscordEventType.LECTURE_REMINDER, lecture);
+		if (lecture.getStatus() == LectureStatus.CONFIRMED) {
+			if (now.isBefore(start)) {
+				discordEvents.publishWithRoster(DiscordEventType.LECTURE_REMINDER, lecture);
+			} else if (!start.isAfter(remindAt)) {
+				log.warn("참여 안내를 보내지 않음: 강연 시작({})이 안내 시각({})보다 이르거나 같음. lectureId={}",
+						start, remindAt, lecture.getId());
+			}
 		}
 		lecture.markReminderNotified(now);
 	}
@@ -147,6 +158,11 @@ public class LectureDiscordScheduler {
 	private boolean hasStarted(LectureEntity lecture, LocalDateTime now) {
 		LocalDateTime start = lecture.getLectureStartDateTime();
 		return start != null && !now.isBefore(start);
+	}
+
+	private boolean isApprovedAfter(LectureEntity lecture, LocalDateTime openTime) {
+		LocalDateTime approvedAt = lecture.getApprovedAt();
+		return approvedAt != null && !SchoolTime.fromServerTime(approvedAt).isBefore(openTime);
 	}
 
 	private boolean isLate(LocalDateTime dueAt, LocalDateTime now) {
