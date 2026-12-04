@@ -28,6 +28,7 @@
 	import com.example.rels.domain.lecture.repository.LectureEnrollmentCountProjection;
 	import com.example.rels.domain.lecture.repository.LectureEnrollmentRepository;
 	import com.example.rels.domain.lecture.repository.LectureRepository;
+	import com.example.rels.global.discord.DiscordEventType;
 	
 	@Service
 	public class LectureService {
@@ -40,19 +41,22 @@
 		private final LectureTimeValidator timeValidator;
 		private final LectureLifecycleHandler lifecycleHandler;
 		private final LectureAccessValidator accessValidator;
+		private final LectureDiscordEvents discordEvents;
 	
 		public LectureService(LectureRepository lectureRepository,
 							  LectureEnrollmentRepository lectureEnrollmentRepository,
 							  UserRepository userRepository,
 							  LectureTimeValidator timeValidator,
 							  LectureLifecycleHandler lifecycleHandler,
-							  LectureAccessValidator accessValidator) {
+							  LectureAccessValidator accessValidator,
+							  LectureDiscordEvents discordEvents) {
 			this.lectureRepository = lectureRepository;
 			this.lectureEnrollmentRepository = lectureEnrollmentRepository;
 			this.userRepository = userRepository;
 			this.timeValidator = timeValidator;
 			this.lifecycleHandler = lifecycleHandler;
 			this.accessValidator = accessValidator;
+			this.discordEvents = discordEvents;
 		}
 	
 		@Transactional
@@ -83,6 +87,7 @@
 			lecture.updateSpeakers(resolveSpeakers(request.speakerIds()));
 			lecture = lectureRepository.save(lecture);
 			lifecycleHandler.refreshLectureLifecycle(lecture, SchoolTime.now());
+			discordEvents.publish(DiscordEventType.LECTURE_SUBMITTED, lecture);
 			return toLectureDetail(lecture, userId);
 		}
 	
@@ -110,11 +115,15 @@
 		public void updateLectureApproval(Long lectureId, Role currentUserRole, LectureApprovalRequest request) {
 			accessValidator.validateAdmin(currentUserRole);
 			LectureEntity lecture = accessValidator.requireLectureForUpdate(lectureId);
+			boolean wasApproved = lecture.getApprovalStatus() == ApprovalStatus.APPROVED;
 			lecture.updateApprovalStatus(request.approvalStatus(), request.rejectionReason());
 	
 			if (request.approvalStatus() == ApprovalStatus.APPROVED) {
 				long enrolledCount = lectureEnrollmentRepository.countByLectureIdAndStatus(lectureId, EnrollmentStatus.ENROLLED);
 				lifecycleHandler.refreshLectureLifecycle(lecture, SchoolTime.now(), enrolledCount);
+				if (!wasApproved) {
+					discordEvents.publish(DiscordEventType.LECTURE_APPROVED, lecture);
+				}
 			}
 		}
 	

@@ -29,6 +29,12 @@ jwt:
   expiration: ${JWT_EXPIRATION}
   refresh-expiration: ${JWT_REFRESH_EXPIRATION:10080}
 
+rels:
+  discord:
+    bot-url: ${DISCORD_BOT_URL:}
+    bot-token: ${DISCORD_BOT_TOKEN:}
+    reminder-time: ${DISCORD_REMINDER_TIME:19:00}
+
 app:
   cors:
     allowed-origins: ${CORS_ALLOWED_ORIGINS:http://localhost:3000}

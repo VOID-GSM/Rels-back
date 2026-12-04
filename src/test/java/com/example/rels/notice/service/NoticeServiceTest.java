@@ -2,6 +2,7 @@ package com.example.rels.notice.service;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
@@ -32,6 +33,7 @@ import com.example.rels.domain.notice.dto.NoticeSummaryResponse;
 import com.example.rels.domain.notice.dto.NoticeUpdateRequest;
 import com.example.rels.domain.notice.entity.NoticeEntity;
 import com.example.rels.domain.notice.repository.NoticeRepository;
+import com.example.rels.global.discord.DiscordEvent;
 
 @ExtendWith(MockitoExtension.class)
 class NoticeServiceTest {
@@ -42,11 +44,14 @@ class NoticeServiceTest {
     @Mock
     private UserRepository userRepository;
 
+    @Mock
+    private org.springframework.context.ApplicationEventPublisher eventPublisher;
+
     private NoticeService noticeService;
 
     @BeforeEach
     void setUp() {
-        noticeService = new NoticeService(noticeRepository, userRepository);
+        noticeService = new NoticeService(noticeRepository, userRepository, eventPublisher);
     }
 
     @Test
@@ -55,7 +60,7 @@ class NoticeServiceTest {
         setId(admin, 10L);
 
         when(userRepository.findById(10L)).thenReturn(Optional.of(admin));
-        when(noticeRepository.save(org.mockito.Mockito.any(NoticeEntity.class)))
+        when(noticeRepository.save(any(NoticeEntity.class)))
                 .thenAnswer(invocation -> {
                     NoticeEntity notice = invocation.getArgument(0);
                     setId(notice, 1L);
@@ -140,5 +145,23 @@ class NoticeServiceTest {
         } catch (ReflectiveOperationException e) {
             throw new IllegalStateException("failed to set updatedAt", e);
         }
+    }
+
+    @Test
+    void createNoticePublishesDiscordEvent() {
+        UserEntity admin = new UserEntity("admin@test.com", "admin", "1000000000", Role.ADMIN);
+        setId(admin, 10L);
+
+        when(userRepository.findById(10L)).thenReturn(Optional.of(admin));
+        when(noticeRepository.save(any(NoticeEntity.class)))
+                .thenAnswer(invocation -> {
+                    NoticeEntity notice = invocation.getArgument(0);
+                    setId(notice, 1L);
+                    return notice;
+                });
+
+        noticeService.createNotice(10L, new NoticeCreateRequest("notice", "content"));
+
+        verify(eventPublisher).publishEvent(DiscordEvent.ofNotice("notice", "content"));
     }
 }

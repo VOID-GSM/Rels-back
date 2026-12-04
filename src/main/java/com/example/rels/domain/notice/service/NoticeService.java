@@ -1,5 +1,6 @@
 package com.example.rels.domain.notice.service;
 
+import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
 import org.springframework.http.HttpStatus;
@@ -15,22 +16,27 @@ import com.example.rels.domain.notice.dto.NoticeSummaryResponse;
 import com.example.rels.domain.notice.dto.NoticeUpdateRequest;
 import com.example.rels.domain.notice.entity.NoticeEntity;
 import com.example.rels.domain.notice.repository.NoticeRepository;
+import com.example.rels.global.discord.DiscordEvent;
 
 @Service
 public class NoticeService {
 
     private final NoticeRepository noticeRepository;
     private final UserRepository userRepository;
+    private final ApplicationEventPublisher eventPublisher;
 
-    public NoticeService(NoticeRepository noticeRepository, UserRepository userRepository) {
+    public NoticeService(NoticeRepository noticeRepository, UserRepository userRepository,
+                         ApplicationEventPublisher eventPublisher) {
         this.noticeRepository = noticeRepository;
         this.userRepository = userRepository;
+        this.eventPublisher = eventPublisher;
     }
 
     @Transactional
     public NoticeDetailResponse createNotice(Long userId, NoticeCreateRequest request) {
         UserEntity author = requireUser(userId);
         NoticeEntity saved = noticeRepository.save(new NoticeEntity(request.title(), request.content(), author));
+        eventPublisher.publishEvent(DiscordEvent.ofNotice(saved.getTitle(), saved.getContent()));
         return toDetail(saved);
     }
 

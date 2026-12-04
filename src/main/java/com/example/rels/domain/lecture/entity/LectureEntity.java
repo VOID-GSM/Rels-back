@@ -9,6 +9,7 @@ import java.util.Map;
 import java.util.Set;
 
 import org.hibernate.annotations.CreationTimestamp;
+import org.hibernate.annotations.DynamicUpdate;
 import org.hibernate.annotations.UpdateTimestamp;
 
 import com.example.rels.domain.user.entity.UserEntity;
@@ -32,6 +33,9 @@ import jakarta.persistence.Table;
 
 @Entity
 @Table(name = "lectures")
+// 바뀐 컬럼만 UPDATE한다. 디스코드 알림 스케줄러가 알림 시각만 남길 때,
+// 같은 순간 수강 신청 트랜잭션이 바꾼 상태(status)를 예전 값으로 덮어쓰지 않게 하기 위해서다.
+@DynamicUpdate
 public class LectureEntity {
 
 	@ElementCollection
@@ -85,6 +89,22 @@ public class LectureEntity {
 	/** 강연 진행 시간(분). 60 또는 120. 이 기능 전에 만든 강연은 비어 있어 60분으로 본다. */
 	@Column(name = "duration_minutes")
 	private Integer durationMinutes;
+
+	/* 디스코드 알림을 보낸(또는 보내지 않고 넘긴) 시각. 한 번만 보내기 위해 남긴다. */
+	@Column(name = "open_notified_at")
+	private LocalDateTime openNotifiedAt;
+
+	@Column(name = "confirmed_notified_at")
+	private LocalDateTime confirmedNotifiedAt;
+
+	@Column(name = "roster_notified_at")
+	private LocalDateTime rosterNotifiedAt;
+
+	@Column(name = "reminder_notified_at")
+	private LocalDateTime reminderNotifiedAt;
+
+	@Column(name = "ended_notified_at")
+	private LocalDateTime endedNotifiedAt;
 
 	@Column(name = "total_capacity")
 	private Integer totalCapacity;
@@ -224,6 +244,46 @@ public class LectureEntity {
 	public LocalDateTime getLectureEndDateTime() {
 		LocalDateTime start = getLectureStartDateTime();
 		return start == null ? null : start.plusMinutes(getDurationMinutes());
+	}
+
+	public LocalDateTime getOpenNotifiedAt() {
+		return openNotifiedAt;
+	}
+
+	public LocalDateTime getConfirmedNotifiedAt() {
+		return confirmedNotifiedAt;
+	}
+
+	public LocalDateTime getRosterNotifiedAt() {
+		return rosterNotifiedAt;
+	}
+
+	public LocalDateTime getReminderNotifiedAt() {
+		return reminderNotifiedAt;
+	}
+
+	public LocalDateTime getEndedNotifiedAt() {
+		return endedNotifiedAt;
+	}
+
+	public void markOpenNotified(LocalDateTime at) {
+		this.openNotifiedAt = at;
+	}
+
+	public void markConfirmedNotified(LocalDateTime at) {
+		this.confirmedNotifiedAt = at;
+	}
+
+	public void markRosterNotified(LocalDateTime at) {
+		this.rosterNotifiedAt = at;
+	}
+
+	public void markReminderNotified(LocalDateTime at) {
+		this.reminderNotifiedAt = at;
+	}
+
+	public void markEndedNotified(LocalDateTime at) {
+		this.endedNotifiedAt = at;
 	}
 
 	public Integer getTotalCapacity() {
