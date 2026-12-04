@@ -28,7 +28,7 @@
 	import com.example.rels.domain.lecture.repository.LectureEnrollmentCountProjection;
 	import com.example.rels.domain.lecture.repository.LectureEnrollmentRepository;
 	import com.example.rels.domain.lecture.repository.LectureRepository;
-import com.example.rels.global.discord.DiscordEventType;
+	import com.example.rels.global.discord.DiscordEventType;
 	
 	@Service
 	public class LectureService {
