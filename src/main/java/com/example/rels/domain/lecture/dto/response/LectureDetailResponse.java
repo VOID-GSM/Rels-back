@@ -37,7 +37,8 @@ public record LectureDetailResponse(
 		List<Integer> targetGrades,
 		List<String> tags,
 		boolean preQuestionEnabled,
-		List<LectureMaterialResponse> materials
+		List<LectureMaterialResponse> materials,
+		List<SurveyQuestionResponse> surveyQuestions
 ) {
 }
 

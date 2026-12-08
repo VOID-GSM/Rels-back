@@ -50,6 +50,7 @@ import java.util.Locale;
 		private final LectureDiscordEvents discordEvents;
 		private final LectureMaterialRepository lectureMaterialRepository;
 		private final LectureMaterialStorage materialStorage;
+		private final LectureSurveyService surveyService;
 	
 		public LectureService(LectureRepository lectureRepository,
 							  LectureEnrollmentRepository lectureEnrollmentRepository,
@@ -59,7 +60,8 @@ import java.util.Locale;
 							  LectureAccessValidator accessValidator,
 							  LectureDiscordEvents discordEvents,
 						  LectureMaterialRepository lectureMaterialRepository,
-						  LectureMaterialStorage materialStorage) {
+						  LectureMaterialStorage materialStorage,
+						  LectureSurveyService surveyService) {
 			this.lectureRepository = lectureRepository;
 			this.lectureEnrollmentRepository = lectureEnrollmentRepository;
 			this.userRepository = userRepository;
@@ -69,6 +71,7 @@ import java.util.Locale;
 			this.discordEvents = discordEvents;
 			this.lectureMaterialRepository = lectureMaterialRepository;
 			this.materialStorage = materialStorage;
+			this.surveyService = surveyService;
 		}
 	
 		@Transactional
@@ -103,6 +106,7 @@ import java.util.Locale;
 			lecture.updatePreQuestionEnabled(Boolean.TRUE.equals(request.preQuestionEnabled()));
 			lecture.updateSpeakers(resolveSpeakers(request.speakerIds()));
 			lecture = lectureRepository.save(lecture);
+			surveyService.syncQuestions(lecture, request.surveyQuestions());
 			lifecycleHandler.refreshLectureLifecycle(lecture, SchoolTime.now());
 			discordEvents.publish(DiscordEventType.LECTURE_SUBMITTED, lecture);
 			return toLectureDetail(lecture, userId);
@@ -199,6 +203,7 @@ import java.util.Locale;
 			if (request.preQuestionEnabled() != null) {
 				lecture.updatePreQuestionEnabled(request.preQuestionEnabled());
 			}
+			surveyService.syncQuestions(lecture, request.surveyQuestions());
 			lecture.updateSpeakers(resolveSpeakers(request.speakerIds()));
 			lifecycleHandler.refreshLectureLifecycle(lecture, SchoolTime.now());
 	
@@ -436,7 +441,8 @@ import java.util.Locale;
 					lecture.isPreQuestionEnabled(),
 					lectureMaterialRepository.findAllByLectureIdOrderByCreatedAtAscIdAsc(lecture.getId()).stream()
 							.map(LectureMaterialResponse::from)
-							.toList()
+							.toList(),
+					surveyService.getQuestions(lecture.getId())
 			);
 		}
 	
