@@ -31,6 +31,8 @@ public record LectureSummaryResponse(
 		Map<Integer, Integer> capacityByGrade,
 		Integer totalCapacity,
 		int durationMinutes,
-		LocalDateTime lectureEndDateTime
+		LocalDateTime lectureEndDateTime,
+		List<Integer> targetGrades,
+		List<String> tags
 ) {
 }

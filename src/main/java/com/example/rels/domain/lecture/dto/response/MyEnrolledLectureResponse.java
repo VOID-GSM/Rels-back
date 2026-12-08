@@ -2,6 +2,7 @@ package com.example.rels.domain.lecture.dto.response;
 
 import java.time.LocalDate;
 import java.time.LocalDateTime;
+import java.util.List;
 import java.time.LocalTime;
 
 public record MyEnrolledLectureResponse(
@@ -17,6 +18,8 @@ public record MyEnrolledLectureResponse(
 		LocalDateTime applicationDeadline,
 		LocalDateTime requestedAt,
 		int durationMinutes,
-		LocalDateTime lectureEndDateTime) {
+		LocalDateTime lectureEndDateTime,
+		List<Integer> targetGrades,
+		List<String> tags) {
 }
 
