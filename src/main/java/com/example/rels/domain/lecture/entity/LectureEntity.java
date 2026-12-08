@@ -3,10 +3,14 @@ package com.example.rels.domain.lecture.entity;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.time.LocalTime;
+import java.util.ArrayList;
+import java.util.Collection;
 import java.util.HashMap;
 import java.util.LinkedHashSet;
+import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import java.util.TreeSet;
 
 import org.hibernate.annotations.CreationTimestamp;
 import org.hibernate.annotations.DynamicUpdate;
@@ -16,6 +20,7 @@ import com.example.rels.domain.user.entity.UserEntity;
 
 import jakarta.persistence.CollectionTable;
 import jakarta.persistence.Column;
+import jakarta.persistence.Convert;
 import jakarta.persistence.ElementCollection;
 import jakarta.persistence.Entity;
 import jakarta.persistence.EnumType;
@@ -89,6 +94,16 @@ public class LectureEntity {
 	/** 강연 진행 시간(분). 60 또는 120. 이 기능 전에 만든 강연은 비어 있어 60분으로 본다. */
 	@Column(name = "duration_minutes")
 	private Integer durationMinutes;
+
+	/** 연사가 정한 중점 학년(추천 대상). 신청을 막지는 않는다. 비어 있으면 전체 학년이다. */
+	@Convert(converter = TargetGradesConverter.class)
+	@Column(name = "target_grades", length = 20)
+	private Set<Integer> targetGrades = new TreeSet<>();
+
+	/** 발표 분류 자유 태그. 입력한 순서를 유지한다. */
+	@Convert(converter = LectureTagsConverter.class)
+	@Column(name = "tags", length = 500)
+	private List<String> tags = new ArrayList<>();
 
 	/* 디스코드 알림을 보낸(또는 보내지 않고 넘긴) 시각. 한 번만 보내기 위해 남긴다. */
 	@Column(name = "open_notified_at")
@@ -232,6 +247,24 @@ public class LectureEntity {
 
 	public void updateDurationMinutes(Integer durationMinutes) {
 		this.durationMinutes = durationMinutes;
+	}
+
+	/** 오름차순으로 정렬된 중점 학년. 비어 있으면 전체 학년이다. */
+	public List<Integer> getTargetGrades() {
+		return targetGrades == null ? List.of() : List.copyOf(new TreeSet<>(targetGrades));
+	}
+
+	// 컬렉션을 직접 고치지 않고 새로 바꿔 끼워서, 변경 감지가 항상 바뀐 값을 알아채게 한다.
+	public void updateTargetGrades(Collection<Integer> targetGrades) {
+		this.targetGrades = targetGrades == null ? new TreeSet<>() : new TreeSet<>(targetGrades);
+	}
+
+	public List<String> getTags() {
+		return tags == null ? List.of() : List.copyOf(tags);
+	}
+
+	public void updateTags(List<String> tags) {
+		this.tags = tags == null ? new ArrayList<>() : new ArrayList<>(tags);
 	}
 
 	public LocalDateTime getLectureStartDateTime() {
