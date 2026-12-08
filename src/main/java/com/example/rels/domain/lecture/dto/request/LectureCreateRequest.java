@@ -9,6 +9,7 @@ import jakarta.validation.constraints.Size;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.time.LocalTime;
+import java.util.List;
 import java.util.Map;
 import java.util.Set;
 
@@ -23,6 +24,8 @@ public record LectureCreateRequest(
 		@NotNull @Future(message = "신청 마감 시각은 현재보다 미래여야 합니다.") LocalDateTime applicationDeadline,
 		LocalDateTime applicationOpenAt,
 		Set<@NotNull Long> speakerIds,
-		Integer durationMinutes
+		Integer durationMinutes,
+		Set<@NotNull @Min(1) @Max(3) Integer> targetGrades,
+		List<String> tags
 ) {
 }

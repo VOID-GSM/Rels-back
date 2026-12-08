@@ -49,6 +49,7 @@ class LectureDiscordEventsTest {
         LectureEntity lecture = TestEntityFactory.createLecture("title", "description", creator, "컴플렉스존",
                 LocalDate.of(2026, 12, 8), LocalTime.of(19, 30), LocalDateTime.of(2026, 12, 4, 23, 55), 20, 10L);
         lecture.updateSpeakers(Set.of(coSpeaker));
+        lecture.updateTargetGrades(Set.of(3, 2));
 
         when(lectureEnrollmentRepository.findAllByLectureId(10L)).thenReturn(List.of(
                 TestEntityFactory.createEnrollment(lecture, late, EnrollmentStatus.ENROLLED, 1L),
@@ -68,5 +69,22 @@ class LectureDiscordEventsTest {
         assertEquals(List.of("1205", "2103"),
                 event.roster().stream().map(Person::studentNumber).toList());
         assertEquals("컴플렉스존", event.lecture().location());
+        assertEquals(List.of(2, 3), event.lecture().targetGrades());
+    }
+
+    @Test
+    @DisplayName("중점 학년이 없으면 학년별 정원 중 신청할 수 있는 학년만 태그한다")
+    void notifiesOnlyGradesWithCapacityWhenNoTargetGrades() {
+        UserEntity creator = TestEntityFactory.createUser("c@test.com", "개설자", "3108", Role.USER, 1L);
+        LectureEntity lecture = TestEntityFactory.createLecture("title", "description", creator, "컴플렉스존",
+                LocalDate.of(2026, 12, 8), LocalTime.of(19, 30), LocalDateTime.of(2026, 12, 4, 23, 55), null, 10L);
+        lecture.setCapacityByGrade(java.util.Map.of(1, 0, 2, 10, 3, 10));
+
+        new LectureDiscordEvents(lectureEnrollmentRepository, eventPublisher)
+                .publish(DiscordEventType.LECTURE_APPROVED, lecture);
+
+        ArgumentCaptor<DiscordEvent> captor = ArgumentCaptor.forClass(DiscordEvent.class);
+        verify(eventPublisher).publishEvent(captor.capture());
+        assertEquals(List.of(2, 3), captor.getValue().lecture().targetGrades());
     }
 }

@@ -8,6 +8,7 @@ import jakarta.validation.constraints.Size;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.time.LocalTime;
+import java.util.List;
 import java.util.Map;
 import java.util.Set;
 
@@ -22,6 +23,8 @@ public record LectureUpdateRequest(
 		@NotNull LocalDateTime applicationDeadline,
 		LocalDateTime applicationOpenAt,
 		Set<@NotNull Long> speakerIds,
-		Integer durationMinutes
+		Integer durationMinutes,
+		Set<@NotNull @Min(1) @Max(3) Integer> targetGrades,
+		List<String> tags
 ) {
 }
