@@ -58,7 +58,7 @@ public class LectureDiscordEvents {
 				lecture.getId(),
 				lecture.getTitle(),
 				speakers,
-				List.of(), // 중점 학년 기능이 생기면 채운다. 비어 있으면 봇이 전 학년을 태그한다.
+				lecture.getTargetGrades(), // 비어 있으면 봇이 전 학년을 태그한다.
 				lecture.getLectureLocation(),
 				lecture.getLectureDate(),
 				lecture.getLectureTime(),
