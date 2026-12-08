@@ -25,6 +25,7 @@ public record LectureUpdateRequest(
 		Set<@NotNull Long> speakerIds,
 		Integer durationMinutes,
 		Set<@NotNull @Min(1) @Max(3) Integer> targetGrades,
-		List<String> tags
+		List<String> tags,
+		Boolean preQuestionEnabled
 ) {
 }

@@ -30,6 +30,7 @@ import java.util.Locale;
 	import com.example.rels.domain.lecture.entity.LectureStatus;
 	import com.example.rels.domain.lecture.repository.LectureEnrollmentCountProjection;
 	import com.example.rels.domain.lecture.repository.LectureEnrollmentRepository;
+	import com.example.rels.domain.lecture.repository.LectureMaterialRepository;
 	import com.example.rels.domain.lecture.repository.LectureRepository;
 	import com.example.rels.global.discord.DiscordEventType;
 	
@@ -47,6 +48,8 @@ import java.util.Locale;
 		private final LectureLifecycleHandler lifecycleHandler;
 		private final LectureAccessValidator accessValidator;
 		private final LectureDiscordEvents discordEvents;
+		private final LectureMaterialRepository lectureMaterialRepository;
+		private final LectureMaterialStorage materialStorage;
 	
 		public LectureService(LectureRepository lectureRepository,
 							  LectureEnrollmentRepository lectureEnrollmentRepository,
@@ -54,7 +57,9 @@ import java.util.Locale;
 							  LectureTimeValidator timeValidator,
 							  LectureLifecycleHandler lifecycleHandler,
 							  LectureAccessValidator accessValidator,
-							  LectureDiscordEvents discordEvents) {
+							  LectureDiscordEvents discordEvents,
+						  LectureMaterialRepository lectureMaterialRepository,
+						  LectureMaterialStorage materialStorage) {
 			this.lectureRepository = lectureRepository;
 			this.lectureEnrollmentRepository = lectureEnrollmentRepository;
 			this.userRepository = userRepository;
@@ -62,6 +67,8 @@ import java.util.Locale;
 			this.lifecycleHandler = lifecycleHandler;
 			this.accessValidator = accessValidator;
 			this.discordEvents = discordEvents;
+			this.lectureMaterialRepository = lectureMaterialRepository;
+			this.materialStorage = materialStorage;
 		}
 	
 		@Transactional
@@ -93,6 +100,7 @@ import java.util.Locale;
 					: request.durationMinutes());
 			lecture.updateTargetGrades(request.targetGrades());
 			lecture.updateTags(tags);
+			lecture.updatePreQuestionEnabled(Boolean.TRUE.equals(request.preQuestionEnabled()));
 			lecture.updateSpeakers(resolveSpeakers(request.speakerIds()));
 			lecture = lectureRepository.save(lecture);
 			lifecycleHandler.refreshLectureLifecycle(lecture, SchoolTime.now());
@@ -188,6 +196,9 @@ import java.util.Locale;
 			if (tags != null) {
 				lecture.updateTags(tags);
 			}
+			if (request.preQuestionEnabled() != null) {
+				lecture.updatePreQuestionEnabled(request.preQuestionEnabled());
+			}
 			lecture.updateSpeakers(resolveSpeakers(request.speakerIds()));
 			lifecycleHandler.refreshLectureLifecycle(lecture, SchoolTime.now());
 	
@@ -228,7 +239,9 @@ import java.util.Locale;
 			accessValidator.validateCreator(lecture, userId, userRole);
 	
 			lectureEnrollmentRepository.deleteByLectureId(lectureId);
+			// 사전질문·자료 행은 DB의 ON DELETE CASCADE로 지워진다. 자료 파일은 커밋 뒤에 지운다.
 			lectureRepository.delete(lecture);
+			materialStorage.deleteAllAfterCommit(lectureId);
 		}
 	
 		/**
@@ -419,7 +432,11 @@ import java.util.Locale;
 					lecture.getDurationMinutes(),
 					lecture.getLectureEndDateTime(),
 					lecture.getTargetGrades(),
-					lecture.getTags()
+					lecture.getTags(),
+					lecture.isPreQuestionEnabled(),
+					lectureMaterialRepository.findAllByLectureIdOrderByCreatedAtAscIdAsc(lecture.getId()).stream()
+							.map(LectureMaterialResponse::from)
+							.toList()
 			);
 		}
 	
