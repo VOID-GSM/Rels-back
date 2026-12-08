@@ -21,7 +21,7 @@ import com.example.rels.domain.user.repository.UserRepository;
 
 /**
  * 강연 사전질문. 작성·수정·삭제는 강연 시작 전까지만 된다.
- * 익명이라 작성자는 응답에 담지 않는다. 연사와 학생회도 누가 썼는지 알 수 없다.
+ * 목록은 연사와 학생회만 보고, 작성자 학번·이름이 함께 나간다.
  */
 @Service
 public class LecturePreQuestionService {

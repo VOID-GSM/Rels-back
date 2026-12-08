@@ -140,7 +140,19 @@ class LecturePreQuestionServiceTest {
 		LectureEntity lecture = lecture(LocalDate.now().plusDays(1), true);
 		when(preQuestionRepository.findAllByLectureIdOrderByCreatedAtAscIdAsc(10L)).thenReturn(List.of(question(lecture, student)));
 
-		assertEquals(1, service.getPreQuestions(10L, 1L, Role.USER).size());
+		List<PreQuestionResponse> responses = service.getPreQuestions(10L, 1L, Role.USER);
+
+		assertEquals(1, responses.size());
+		assertEquals("2000000000 student", responses.get(0).authorName());
+	}
+
+	@Test
+	@DisplayName("학번이 없는 작성자(선생님·졸업생)는 이름만 보여 준다.")
+	void authorNameWithoutStudentNumber() {
+		LectureEntity lecture = lecture(LocalDate.now().plusDays(1), true);
+		UserEntity teacher = TestEntityFactory.createUser("teacher@test.com", "선생님", null, Role.USER, 4L);
+
+		assertEquals("선생님", PreQuestionResponse.from(question(lecture, teacher)).authorName());
 	}
 
 	@Test

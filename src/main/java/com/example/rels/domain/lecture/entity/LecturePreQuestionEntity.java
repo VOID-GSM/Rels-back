@@ -20,7 +20,7 @@ import jakarta.persistence.ManyToOne;
 import jakarta.persistence.Table;
 
 /**
- * 강연 사전질문. 익명이라 작성자는 수정·삭제 권한 확인에만 쓰고 응답에는 내보내지 않는다.
+ * 강연 사전질문.
  */
 @Entity
 @Table(name = "lecture_pre_questions")
@@ -65,6 +65,10 @@ public class LecturePreQuestionEntity {
 
 	public LectureEntity getLecture() {
 		return lecture;
+	}
+
+	public UserEntity getAuthor() {
+		return author;
 	}
 
 	public String getContent() {
