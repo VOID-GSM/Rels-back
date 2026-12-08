@@ -39,7 +39,7 @@ public class LecturePreQuestionEntity {
 	@JoinColumn(name = "author_id", nullable = false)
 	private UserEntity author;
 
-	@Column(nullable = false, length = 500)
+	@Column(nullable = false, length = 200)
 	private String content;
 
 	@CreationTimestamp
