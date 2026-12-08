@@ -524,11 +524,11 @@ class LectureServiceTest {
 	}
 
 	@Test
-	@DisplayName("강연 생성 시 중점 학년은 정렬하고, 태그는 #과 공백을 지우고 대소문자 중복을 합친다.")
+	@DisplayName("강연 생성 시 중점 학년은 정렬하고, 태그는 앞의 #과 공백을 지우고 대소문자 중복을 합친다. C#의 #은 남긴다.")
 	void createLectureStoresTargetGradesAndNormalizedTags() {
 		UserEntity creator = TestEntityFactory.createUser("creator@test.com", "creator", "1000000000", Role.USER, 1L);
 		var request = new LectureCreateRequest("title", "description", null, 20, "장소", LocalDate.now().plusDays(1), LocalTime.NOON, LocalDateTime.now().plusHours(12), null, Set.of(), null,
-				Set.of(3, 2), List.of(" #Spring ", "spring", "백엔드", "  "));
+				Set.of(3, 2), List.of(" #Spring ", "spring", "백엔드", "  ", "C#"));
 
 		when(userRepository.findById(1L)).thenReturn(Optional.of(creator));
 		when(lectureRepository.save(any(LectureEntity.class))).thenAnswer(invocation -> {
@@ -542,7 +542,7 @@ class LectureServiceTest {
 		LectureDetailResponse response = lectureService.createLecture(1L, request);
 
 		assertEquals(List.of(2, 3), response.targetGrades());
-		assertEquals(List.of("Spring", "백엔드"), response.tags());
+		assertEquals(List.of("Spring", "백엔드", "C#"), response.tags());
 	}
 
 	@Test

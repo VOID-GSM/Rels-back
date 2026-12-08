@@ -226,7 +226,8 @@ import java.util.Locale;
 		}
 	
 		/**
-		 * 태그를 정리한다. '#'과 앞뒤 공백을 지우고, 빈 태그는 버리고, 대소문자만 다른 중복은 처음 것만 남긴다.
+		 * 태그를 정리한다. 앞뒤 공백과 맨 앞의 '#'을 지우고, 빈 태그는 버리고, 대소문자만 다른 중복은 처음 것만 남긴다.
+		 * 중간이나 끝의 '#'은 남긴다(C#, F# 같은 태그가 C, F로 바뀌지 않게).
 		 * 정리한 뒤 기준으로 최대 5개, 각 20자까지 허용한다.
 		 */
 		private List<String> normalizeTags(List<String> tags) {
@@ -238,7 +239,7 @@ import java.util.Locale;
 				if (tag == null) {
 					continue;
 				}
-				String cleaned = tag.replace("#", "").trim();
+				String cleaned = tag.trim().replaceFirst("^#+", "").trim();
 				if (cleaned.isEmpty()) {
 					continue;
 				}
