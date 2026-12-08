@@ -1,0 +1,78 @@
+package com.example.rels.domain.lecture.controller;
+
+import java.nio.charset.StandardCharsets;
+
+import org.springframework.core.io.Resource;
+import org.springframework.http.ContentDisposition;
+import org.springframework.http.HttpHeaders;
+import org.springframework.http.HttpStatus;
+import org.springframework.http.MediaType;
+import org.springframework.http.ResponseEntity;
+import org.springframework.security.core.annotation.AuthenticationPrincipal;
+import org.springframework.web.bind.annotation.DeleteMapping;
+import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.PathVariable;
+import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestPart;
+import org.springframework.web.bind.annotation.RestController;
+import org.springframework.web.multipart.MultipartFile;
+import org.springframework.web.server.ResponseStatusException;
+
+import com.example.rels.domain.lecture.dto.response.LectureMaterialResponse;
+import com.example.rels.domain.lecture.service.LectureMaterialService;
+import com.example.rels.domain.lecture.service.LectureMaterialService.MaterialFile;
+import com.example.rels.global.security.AuthenticatedUser;
+
+@RestController
+@RequestMapping("/api/lectures/{lectureId}/materials")
+public class LectureMaterialController {
+
+	private final LectureMaterialService materialService;
+
+	public LectureMaterialController(LectureMaterialService materialService) {
+		this.materialService = materialService;
+	}
+
+	@PostMapping(consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
+	public ResponseEntity<LectureMaterialResponse> upload(
+			@PathVariable Long lectureId,
+			@AuthenticationPrincipal AuthenticatedUser currentUser,
+			@RequestPart("file") MultipartFile file) {
+		AuthenticatedUser user = requireUser(currentUser);
+		return ResponseEntity.status(HttpStatus.CREATED).body(materialService.upload(lectureId, user.userId(), file));
+	}
+
+	@GetMapping("/{materialId}")
+	public ResponseEntity<Resource> download(
+			@PathVariable Long lectureId,
+			@PathVariable Long materialId,
+			@AuthenticationPrincipal AuthenticatedUser currentUser) {
+		AuthenticatedUser user = requireUser(currentUser);
+		MaterialFile file = materialService.download(lectureId, materialId, user.userId(), user.role());
+		ContentDisposition disposition = ContentDisposition.attachment()
+				.filename(file.originalName(), StandardCharsets.UTF_8)
+				.build();
+		return ResponseEntity.ok()
+				.contentType(MediaType.parseMediaType(file.contentType()))
+				.header(HttpHeaders.CONTENT_DISPOSITION, disposition.toString())
+				.body(file.resource());
+	}
+
+	@DeleteMapping("/{materialId}")
+	public ResponseEntity<Void> delete(
+			@PathVariable Long lectureId,
+			@PathVariable Long materialId,
+			@AuthenticationPrincipal AuthenticatedUser currentUser) {
+		AuthenticatedUser user = requireUser(currentUser);
+		materialService.delete(lectureId, materialId, user.userId(), user.role());
+		return ResponseEntity.noContent().build();
+	}
+
+	private AuthenticatedUser requireUser(AuthenticatedUser currentUser) {
+		if (currentUser == null) {
+			throw new ResponseStatusException(HttpStatus.UNAUTHORIZED, "인증 정보가 필요합니다.");
+		}
+		return currentUser;
+	}
+}
