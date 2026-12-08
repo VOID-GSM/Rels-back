@@ -2,6 +2,7 @@ package com.example.rels.domain.lecture.service;
 
 import java.util.Comparator;
 import java.util.List;
+import java.util.Map;
 
 import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.stereotype.Component;
@@ -58,12 +59,27 @@ public class LectureDiscordEvents {
 				lecture.getId(),
 				lecture.getTitle(),
 				speakers,
-				lecture.getTargetGrades(), // 비어 있으면 봇이 전 학년을 태그한다.
+				gradesToNotify(lecture),
 				lecture.getLectureLocation(),
 				lecture.getLectureDate(),
 				lecture.getLectureTime(),
 				lecture.getApplicationDeadline()
 		);
+	}
+
+	/**
+	 * 디스코드에서 태그할 학년. 중점 학년이 있으면 그 학년만 태그한다.
+	 * 없으면 학년별 정원 중 신청할 수 있는(정원 1명 이상) 학년만 태그하고, 학년별 정원도 없으면 빈 목록(봇이 전 학년 태그)이다.
+	 */
+	private List<Integer> gradesToNotify(LectureEntity lecture) {
+		if (!lecture.getTargetGrades().isEmpty()) {
+			return lecture.getTargetGrades();
+		}
+		return lecture.getCapacityByGrade().entrySet().stream()
+				.filter(entry -> entry.getValue() != null && entry.getValue() > 0)
+				.map(Map.Entry::getKey)
+				.sorted()
+				.toList();
 	}
 
 	private Person toPerson(UserEntity user) {
