@@ -1,4 +1,4 @@
-package com.example.rels.lecture.service;
+package com.example.rels.lecture.entity;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNull;

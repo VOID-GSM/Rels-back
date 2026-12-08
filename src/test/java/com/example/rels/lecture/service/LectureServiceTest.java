@@ -603,4 +603,53 @@ class LectureServiceTest {
 		assertEquals(List.of(2, 3), response.targetGrades());
 		assertEquals(List.of(), response.tags());
 	}
+
+	@Test
+	@DisplayName("학년별 정원이 0인 학년은 중점 학년으로 지정할 수 없다.")
+	void createLectureRejectsTargetGradeWithoutCapacity() {
+		var request = new LectureCreateRequest("title", "description", Map.of(1, 0, 2, 10, 3, 10), null, "장소", LocalDate.now().plusDays(1), LocalTime.NOON, LocalDateTime.now().plusHours(12), null, Set.of(), null,
+				Set.of(1, 2), null);
+
+		var exception = assertThrows(ResponseStatusException.class, () -> lectureService.createLecture(1L, request));
+		assertEquals(HttpStatus.BAD_REQUEST, exception.getStatusCode());
+	}
+
+	@Test
+	@DisplayName("중점 학년을 유지한 채 정원에서 그 학년을 빼면 거절한다.")
+	void updateLectureRejectsKeptTargetGradeWhenCapacityRemoved() {
+		UserEntity creator = TestEntityFactory.createUser("creator@test.com", "creator", "1000000000", Role.USER, 1L);
+		LectureEntity lecture = TestEntityFactory.createLecture("title", "description", creator, "장소", LocalDate.now().plusDays(3), LocalTime.NOON, LocalDateTime.now().plusDays(2), null, 1L);
+		lecture.setCapacityByGrade(Map.of(1, 10, 2, 10));
+		lecture.updateTargetGrades(Set.of(1));
+		LectureUpdateRequest request = new LectureUpdateRequest("title", "description", Map.of(2, 10), null, "장소", LocalDate.now().plusDays(3), LocalTime.NOON, LocalDateTime.now().plusDays(2), null, Set.of(), null,
+				null, null);
+
+		when(lectureRepository.findByIdForUpdate(1L)).thenReturn(Optional.of(lecture));
+
+		var exception = assertThrows(ResponseStatusException.class, () -> lectureService.updateLecture(1L, 1L, Role.USER, request));
+		assertEquals(HttpStatus.BAD_REQUEST, exception.getStatusCode());
+		assertEquals(List.of(1), lecture.getTargetGrades());
+	}
+
+	@Test
+	@DisplayName("태그 안의 연속 공백은 하나로 합치고, 길이는 실제 글자 수(이모지 1글자)로 센다.")
+	void createLectureCollapsesSpacesAndCountsCodePoints() {
+		UserEntity creator = TestEntityFactory.createUser("creator@test.com", "creator", "1000000000", Role.USER, 1L);
+		String twentyEmojis = "\uD83D\uDE00".repeat(20);
+		var request = new LectureCreateRequest("title", "description", null, 20, "장소", LocalDate.now().plusDays(1), LocalTime.NOON, LocalDateTime.now().plusHours(12), null, Set.of(), null,
+				null, List.of("Spring  Boot", "spring boot", twentyEmojis));
+
+		when(userRepository.findById(1L)).thenReturn(Optional.of(creator));
+		when(lectureRepository.save(any(LectureEntity.class))).thenAnswer(invocation -> {
+			LectureEntity lecture = invocation.getArgument(0);
+			TestEntityFactory.setId(lecture, 1L);
+			return lecture;
+		});
+		lenient().when(lectureEnrollmentRepository.countByLectureIdAndStatus(eq(1L), any())).thenReturn(0L);
+		lenient().when(lectureEnrollmentRepository.findByLectureIdAndUserId(1L, 1L)).thenReturn(Optional.empty());
+
+		LectureDetailResponse response = lectureService.createLecture(1L, request);
+
+		assertEquals(List.of("Spring Boot", twentyEmojis), response.tags());
+	}
 }
