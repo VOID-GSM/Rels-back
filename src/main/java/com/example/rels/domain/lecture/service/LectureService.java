@@ -2,7 +2,9 @@
 	
 	import java.time.LocalDateTime;
 	import java.util.HashMap;
+import java.util.LinkedHashMap;
 	import java.util.List;
+import java.util.Locale;
 	import java.util.Map;
 	import java.util.Objects;
 	import java.util.Set;
@@ -34,6 +36,8 @@
 	public class LectureService {
 	
 		private static final int MIN_CAPACITY = 10;
+		private static final int MAX_TAG_COUNT = 5;
+		private static final int MAX_TAG_LENGTH = 20;
 	
 		private final LectureRepository lectureRepository;
 		private final LectureEnrollmentRepository lectureEnrollmentRepository;
@@ -66,6 +70,7 @@
 			timeValidator.validateApplicationOpenAt(request.applicationOpenAt(), request.applicationDeadline());
 			timeValidator.validateNewApplicationOpenAt(request.applicationOpenAt(), SchoolTime.now());
 			validateDurationMinutes(request.durationMinutes());
+			List<String> tags = normalizeTags(request.tags());
 
 			UserEntity creator = requireUser(userId);
 	
@@ -84,6 +89,8 @@
 			lecture.updateDurationMinutes(request.durationMinutes() == null
 					? LectureEntity.DEFAULT_DURATION_MINUTES
 					: request.durationMinutes());
+			lecture.updateTargetGrades(request.targetGrades());
+			lecture.updateTags(tags);
 			lecture.updateSpeakers(resolveSpeakers(request.speakerIds()));
 			lecture = lectureRepository.save(lecture);
 			lifecycleHandler.refreshLectureLifecycle(lecture, SchoolTime.now());
@@ -147,6 +154,7 @@
 			timeValidator.validateApplicationDeadline(request.lectureDate(), request.lectureTime(), request.applicationDeadline());
 			timeValidator.validateApplicationOpenAt(request.applicationOpenAt(), request.applicationDeadline());
 			validateDurationMinutes(request.durationMinutes());
+			List<String> tags = request.tags() == null ? null : normalizeTags(request.tags());
 	
 			LectureEntity lecture = accessValidator.requireLectureForUpdate(lectureId);
 			accessValidator.validateCreator(lecture, userId, userRole);
@@ -166,6 +174,13 @@
 			lecture.updateApplicationOpenAt(request.applicationOpenAt());
 			if (request.durationMinutes() != null) {
 				lecture.updateDurationMinutes(request.durationMinutes());
+			}
+			// 진행 시간과 같이, 보내지 않으면(null) 기존 값을 유지한다.
+			if (request.targetGrades() != null) {
+				lecture.updateTargetGrades(request.targetGrades());
+			}
+			if (tags != null) {
+				lecture.updateTags(tags);
 			}
 			lecture.updateSpeakers(resolveSpeakers(request.speakerIds()));
 			lifecycleHandler.refreshLectureLifecycle(lecture, SchoolTime.now());
@@ -208,6 +223,34 @@
 	
 			lectureEnrollmentRepository.deleteByLectureId(lectureId);
 			lectureRepository.delete(lecture);
+		}
+	
+		/**
+		 * 태그를 정리한다. '#'과 앞뒤 공백을 지우고, 빈 태그는 버리고, 대소문자만 다른 중복은 처음 것만 남긴다.
+		 * 정리한 뒤 기준으로 최대 5개, 각 20자까지 허용한다.
+		 */
+		private List<String> normalizeTags(List<String> tags) {
+			if (tags == null) {
+				return List.of();
+			}
+			Map<String, String> uniqueTags = new LinkedHashMap<>();
+			for (String tag : tags) {
+				if (tag == null) {
+					continue;
+				}
+				String cleaned = tag.replace("#", "").trim();
+				if (cleaned.isEmpty()) {
+					continue;
+				}
+				if (cleaned.length() > MAX_TAG_LENGTH) {
+					throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "태그는 " + MAX_TAG_LENGTH + "자 이하로 입력해 주세요.");
+				}
+				uniqueTags.putIfAbsent(cleaned.toLowerCase(Locale.ROOT), cleaned);
+			}
+			if (uniqueTags.size() > MAX_TAG_COUNT) {
+				throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "태그는 최대 " + MAX_TAG_COUNT + "개까지 입력할 수 있습니다.");
+			}
+			return List.copyOf(uniqueTags.values());
 		}
 	
 		private void validateDurationMinutes(Integer durationMinutes) {
@@ -276,7 +319,9 @@
 					new HashMap<>(lecture.getCapacityByGrade()),
 					lecture.getTotalCapacity(),
 					lecture.getDurationMinutes(),
-					lecture.getLectureEndDateTime()
+					lecture.getLectureEndDateTime(),
+					lecture.getTargetGrades(),
+					lecture.getTags()
 			);
 		}
 	
@@ -346,7 +391,9 @@
 					new HashMap<>(lecture.getCapacityByGrade()),
 					lecture.getTotalCapacity(),
 					lecture.getDurationMinutes(),
-					lecture.getLectureEndDateTime()
+					lecture.getLectureEndDateTime(),
+					lecture.getTargetGrades(),
+					lecture.getTags()
 			);
 		}
 	
@@ -395,7 +442,9 @@
 								enrollment.getLecture().getApplicationDeadline(),
 								enrollment.getRequestedAt(),
 								enrollment.getLecture().getDurationMinutes(),
-								enrollment.getLecture().getLectureEndDateTime()
+								enrollment.getLecture().getLectureEndDateTime(),
+								enrollment.getLecture().getTargetGrades(),
+								enrollment.getLecture().getTags()
 						);
 					})
 					.toList();
@@ -415,7 +464,9 @@
 							lecture.getApplicationDeadline(),
 							lecture.getCreatedAt(),
 							lecture.getDurationMinutes(),
-							lecture.getLectureEndDateTime()
+							lecture.getLectureEndDateTime(),
+							lecture.getTargetGrades(),
+							lecture.getTags()
 					))
 					.toList();
 	
