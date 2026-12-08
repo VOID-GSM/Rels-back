@@ -49,6 +49,7 @@ class LectureDiscordEventsTest {
         LectureEntity lecture = TestEntityFactory.createLecture("title", "description", creator, "컴플렉스존",
                 LocalDate.of(2026, 12, 8), LocalTime.of(19, 30), LocalDateTime.of(2026, 12, 4, 23, 55), 20, 10L);
         lecture.updateSpeakers(Set.of(coSpeaker));
+        lecture.updateTargetGrades(Set.of(3, 2));
 
         when(lectureEnrollmentRepository.findAllByLectureId(10L)).thenReturn(List.of(
                 TestEntityFactory.createEnrollment(lecture, late, EnrollmentStatus.ENROLLED, 1L),
@@ -68,5 +69,6 @@ class LectureDiscordEventsTest {
         assertEquals(List.of("1205", "2103"),
                 event.roster().stream().map(Person::studentNumber).toList());
         assertEquals("컴플렉스존", event.lecture().location());
+        assertEquals(List.of(2, 3), event.lecture().targetGrades());
     }
 }
