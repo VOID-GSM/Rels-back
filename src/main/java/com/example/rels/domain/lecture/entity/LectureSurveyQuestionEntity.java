@@ -1,6 +1,7 @@
 package com.example.rels.domain.lecture.entity;
 
 import java.util.ArrayList;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Objects;
 
@@ -98,12 +99,25 @@ public class LectureSurveyQuestionEntity {
 		return maxLabel;
 	}
 
+	/** 보이는 내용(순서 포함)이 요청과 같은지 본다. 강연 시작 뒤 변경을 막을 때 쓴다. */
+	public boolean hasSameContent(int sortOrder, SurveyQuestionType type, String title, List<String> options,
+								  String minLabel, String maxLabel) {
+		return this.sortOrder == sortOrder
+				&& this.type == type
+				&& Objects.equals(this.title, title)
+				&& getOptions().equals(options)
+				&& Objects.equals(this.minLabel, minLabel)
+				&& Objects.equals(this.maxLabel, maxLabel);
+	}
+
 	/**
-	 * 질문 내용을 바꾼다. 형식이나 선택지가 바뀌면 기존 답변과 맞지 않게 되므로 true를 돌려준다.
+	 * 질문 내용을 바꾼다. 형식이 바뀌거나 기존 선택지가 빠지면 기존 답변과 맞지 않게 되므로 true를 돌려준다.
+	 * 선택지 순서만 바뀌거나 선택지가 추가되기만 하면 답변을 그대로 쓸 수 있다.
 	 */
 	public boolean update(int sortOrder, SurveyQuestionType type, String title, List<String> options,
 						  String minLabel, String maxLabel) {
-		boolean answerShapeChanged = this.type != type || !Objects.equals(getOptions(), options);
+		boolean answerShapeChanged = this.type != null
+				&& (this.type != type || !new HashSet<>(options).containsAll(getOptions()));
 		this.sortOrder = sortOrder;
 		this.type = type;
 		this.title = title;

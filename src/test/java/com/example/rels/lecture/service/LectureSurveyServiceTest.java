@@ -88,7 +88,7 @@ class LectureSurveyServiceTest {
 	}
 
 	private void enroll(LectureEntity lecture, EnrollmentStatus status) {
-		when(lectureEnrollmentRepository.findByLectureIdAndUserId(10L, 2L))
+		when(lectureEnrollmentRepository.findByLectureIdAndUserIdForUpdate(10L, 2L))
 				.thenReturn(Optional.of(TestEntityFactory.createEnrollment(lecture, student, status, 1L)));
 	}
 
@@ -234,6 +234,7 @@ class LectureSurveyServiceTest {
 		when(answerRepository.findAllByLectureId(10L)).thenReturn(List.of(
 				new LectureSurveyAnswerEntity(score, student, null, 3, null),
 				new LectureSurveyAnswerEntity(text, student, null, null, "듣고 싶어요")));
+		when(lectureEnrollmentRepository.findUserIdsByLectureIdAndStatus(10L, EnrollmentStatus.ENROLLED)).thenReturn(List.of(2L));
 
 		List<SurveyRespondentResponse> responses = service.getAnswers(10L, 1L, Role.USER);
 
@@ -241,6 +242,58 @@ class LectureSurveyServiceTest {
 		assertEquals("이다원", responses.get(0).authorName());
 		assertEquals("1213", responses.get(0).authorStudentNumber());
 		assertEquals(2, responses.get(0).answers().size());
+	}
+
+	@Test
+	@DisplayName("수강을 취소한 학생의 답변은 목록에서 뺀다.")
+	void getAnswersHidesCanceledStudent() {
+		LectureEntity lecture = lecture(LocalDate.now().plusDays(1));
+		LectureSurveyQuestionEntity score = question(lecture, 101L, SurveyQuestionType.SCORE, List.of());
+		when(answerRepository.findAllByLectureId(10L)).thenReturn(List.of(
+				new LectureSurveyAnswerEntity(score, student, null, 3, null)));
+		when(lectureEnrollmentRepository.findUserIdsByLectureIdAndStatus(10L, EnrollmentStatus.ENROLLED)).thenReturn(List.of());
+
+		assertTrue(service.getAnswers(10L, 1L, Role.USER).isEmpty());
+	}
+
+	@Test
+	@DisplayName("선택지 순서만 바꾸거나 선택지를 추가하면 답변을 지우지 않는다.")
+	void syncQuestionsKeepsAnswersOnReorderOrAdd() {
+		LectureEntity lecture = lecture(LocalDate.now().plusDays(1));
+		LectureSurveyQuestionEntity checklist = question(lecture, 100L, SurveyQuestionType.CHECKLIST, List.of("A", "B"));
+		when(questionRepository.findAllByLectureIdOrderBySortOrderAscIdAsc(10L)).thenReturn(List.of(checklist));
+
+		service.syncQuestions(lecture, List.of(
+				new SurveyQuestionRequest(100L, SurveyQuestionType.CHECKLIST, "질문", List.of("B", "A", "C"), null, null)));
+
+		verify(answerRepository, never()).deleteAllByQuestionId(any());
+		assertEquals(List.of("B", "A", "C"), checklist.getOptions());
+	}
+
+	@Test
+	@DisplayName("강연이 시작된 뒤 질문을 바꾸면 거절한다.")
+	void syncQuestionsRejectsChangeAfterStart() {
+		LectureEntity lecture = lecture(LocalDate.now().minusDays(1));
+		LectureSurveyQuestionEntity text = question(lecture, 101L, SurveyQuestionType.TEXT, List.of());
+		when(questionRepository.findAllByLectureIdOrderBySortOrderAscIdAsc(10L)).thenReturn(List.of(text));
+
+		var exception = assertThrows(ResponseStatusException.class, () -> service.syncQuestions(lecture, List.of()));
+		assertEquals(HttpStatus.BAD_REQUEST, exception.getStatusCode());
+		verify(questionRepository, never()).deleteAll(any());
+	}
+
+	@Test
+	@DisplayName("강연이 시작된 뒤라도 같은 질문 목록을 다시 보내면 통과시키고 아무것도 바꾸지 않는다.")
+	void syncQuestionsAllowsSameContentAfterStart() {
+		LectureEntity lecture = lecture(LocalDate.now().minusDays(1));
+		LectureSurveyQuestionEntity text = question(lecture, 101L, SurveyQuestionType.TEXT, List.of());
+		when(questionRepository.findAllByLectureIdOrderBySortOrderAscIdAsc(10L)).thenReturn(List.of(text));
+
+		service.syncQuestions(lecture, List.of(
+				new SurveyQuestionRequest(101L, SurveyQuestionType.TEXT, " 질문 ", null, null, null)));
+
+		verify(questionRepository, never()).saveAll(any());
+		verifyNoInteractions(answerRepository);
 	}
 
 	@Test

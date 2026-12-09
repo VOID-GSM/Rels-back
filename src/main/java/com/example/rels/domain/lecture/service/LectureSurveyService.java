@@ -64,7 +64,8 @@ public class LectureSurveyService {
 	/**
 	 * 강연 생성·수정 때 질문 목록을 요청과 맞춘다. null이면 그대로 두고, 빈 목록이면 모두 지운다.
 	 * questionId가 있으면 그 질문을 고치고, 없으면 새로 만들고, 목록에서 빠진 질문은 지운다(답변도 함께 지워진다).
-	 * 형식이나 선택지가 바뀐 질문은 기존 답변과 맞지 않으므로 그 질문의 답변만 지운다.
+	 * 형식이 바뀌거나 기존 선택지가 빠진 질문은 기존 답변과 맞지 않으므로 그 질문의 답변만 지운다.
+	 * 강연이 시작된 뒤에는 받은 답변을 지키려고 질문을 바꿀 수 없다. 같은 목록을 다시 보내는 것은 통과시킨다.
 	 */
 	@Transactional
 	public void syncQuestions(LectureEntity lecture, List<SurveyQuestionRequest> requests) {
@@ -76,20 +77,37 @@ public class LectureSurveyService {
 				.collect(Collectors.toMap(LectureSurveyQuestionEntity::getId, Function.identity()));
 
 		Set<Long> kept = new HashSet<>();
-		List<LectureSurveyQuestionEntity> toSave = new ArrayList<>();
+		List<QuestionContent> contents = new ArrayList<>();
+		boolean changed = false;
 		for (int i = 0; i < requests.size(); i++) {
 			SurveyQuestionRequest request = requests.get(i);
-			LectureSurveyQuestionEntity question;
+			QuestionContent content = toContent(i, request);
 			if (request.questionId() == null) {
-				question = new LectureSurveyQuestionEntity(lecture);
+				changed = true;
 			} else {
-				question = existing.get(request.questionId());
+				LectureSurveyQuestionEntity question = existing.get(request.questionId());
 				if (question == null || !kept.add(request.questionId())) {
 					throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "잘못된 질문 ID입니다: " + request.questionId());
 				}
+				changed |= !content.sameAs(question);
 			}
-			boolean answerShapeChanged = applyQuestion(question, i, request);
-			if (answerShapeChanged && question.getId() != null) {
+			contents.add(content);
+		}
+		changed |= kept.size() != existing.size();
+		if (!changed) {
+			return;
+		}
+		if (isStarted(lecture)) {
+			throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "강연이 시작된 뒤에는 질문을 바꿀 수 없습니다.");
+		}
+
+		List<LectureSurveyQuestionEntity> toSave = new ArrayList<>();
+		for (int i = 0; i < requests.size(); i++) {
+			Long questionId = requests.get(i).questionId();
+			LectureSurveyQuestionEntity question = questionId == null
+					? new LectureSurveyQuestionEntity(lecture)
+					: existing.get(questionId);
+			if (contents.get(i).applyTo(question) && question.getId() != null) {
 				answerRepository.deleteAllByQuestionId(question.getId());
 			}
 			toSave.add(question);
@@ -114,7 +132,8 @@ public class LectureSurveyService {
 	public List<SurveyAnswerResponse> submitMyAnswers(Long lectureId, Long userId, SurveyAnswersRequest request) {
 		LectureEntity lecture = accessValidator.requireLecture(lectureId);
 		validateNotStarted(lecture);
-		boolean enrolled = lectureEnrollmentRepository.findByLectureIdAndUserId(lectureId, userId)
+		// 같은 학생이 동시에 두 번 내면 지우고 다시 넣는 사이에 유니크 제약이 깨지므로, 신청 행을 잠가 차례로 처리한다.
+		boolean enrolled = lectureEnrollmentRepository.findByLectureIdAndUserIdForUpdate(lectureId, userId)
 				.map(enrollment -> enrollment.getStatus() == EnrollmentStatus.ENROLLED)
 				.orElse(false);
 		if (!enrolled) {
@@ -156,7 +175,7 @@ public class LectureSurveyService {
 				.toList();
 	}
 
-	/** 연사와 학생회만 본다. 사람별로 묶어서 돌려준다. */
+	/** 연사와 학생회만 본다. 사람별로 묶어서 돌려준다. 수강을 취소했거나 거절된 학생의 답변은 빼고 보여 준다. */
 	@Transactional(readOnly = true)
 	public List<SurveyRespondentResponse> getAnswers(Long lectureId, Long userId, Role role) {
 		LectureEntity lecture = accessValidator.requireLecture(lectureId);
@@ -164,10 +183,15 @@ public class LectureSurveyService {
 			throw new ResponseStatusException(HttpStatus.FORBIDDEN, "연사 또는 학생회만 답변을 볼 수 있습니다.");
 		}
 		// 답변은 한 번에 통째로 바꾸므로 한 사람의 답은 같은 시각에 저장된다. 그 시각을 제출 시각으로 쓴다.
+		Set<Long> enrolledUserIds = new HashSet<>(
+				lectureEnrollmentRepository.findUserIdsByLectureIdAndStatus(lectureId, EnrollmentStatus.ENROLLED));
 		Map<Long, LectureSurveyAnswerEntity> firstAnswerByUser = new LinkedHashMap<>();
 		Map<Long, List<SurveyAnswerResponse>> answersByUser = new LinkedHashMap<>();
 		for (LectureSurveyAnswerEntity answer : answerRepository.findAllByLectureId(lectureId)) {
 			Long answerUserId = answer.getUser().getId();
+			if (!enrolledUserIds.contains(answerUserId)) {
+				continue;
+			}
 			firstAnswerByUser.putIfAbsent(answerUserId, answer);
 			answersByUser.computeIfAbsent(answerUserId, id -> new ArrayList<>()).add(SurveyAnswerResponse.from(answer));
 		}
@@ -179,21 +203,34 @@ public class LectureSurveyService {
 				.toList();
 	}
 
-	/** 형식에 맞지 않는 칸은 버리고 저장한다. 바뀐 값이 기존 답변과 안 맞으면 true. */
-	private boolean applyQuestion(LectureSurveyQuestionEntity question, int sortOrder, SurveyQuestionRequest request) {
+	/** 요청을 저장할 모양으로 정리한다. 형식에 맞지 않는 칸은 버린다. */
+	private QuestionContent toContent(int sortOrder, SurveyQuestionRequest request) {
 		String title = request.title().trim();
 		if (request.type() == SurveyQuestionType.CHECKLIST) {
 			List<String> options = cleanOptions(request.options());
 			if (options.isEmpty()) {
 				throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "체크리스트 질문에는 선택지가 하나 이상 필요합니다.");
 			}
-			return question.update(sortOrder, request.type(), title, options, null, null);
+			return new QuestionContent(sortOrder, request.type(), title, options, null, null);
 		}
 		if (request.type() == SurveyQuestionType.SCORE) {
-			return question.update(sortOrder, request.type(), title, List.of(),
+			return new QuestionContent(sortOrder, request.type(), title, List.of(),
 					blankToNull(request.minLabel()), blankToNull(request.maxLabel()));
 		}
-		return question.update(sortOrder, request.type(), title, List.of(), null, null);
+		return new QuestionContent(sortOrder, request.type(), title, List.of(), null, null);
+	}
+
+	private record QuestionContent(int sortOrder, SurveyQuestionType type, String title, List<String> options,
+								   String minLabel, String maxLabel) {
+
+		boolean sameAs(LectureSurveyQuestionEntity question) {
+			return question.hasSameContent(sortOrder, type, title, options, minLabel, maxLabel);
+		}
+
+		/** 바뀐 값이 기존 답변과 안 맞으면 true. */
+		boolean applyTo(LectureSurveyQuestionEntity question) {
+			return question.update(sortOrder, type, title, options, minLabel, maxLabel);
+		}
 	}
 
 	/** 비어 있는 답은 null을 돌려준다(답하지 않은 것으로 본다). */
@@ -243,9 +280,13 @@ public class LectureSurveyService {
 		return value.trim();
 	}
 
-	private void validateNotStarted(LectureEntity lecture) {
+	private boolean isStarted(LectureEntity lecture) {
 		LocalDateTime start = lecture.getLectureStartDateTime();
-		if (start != null && !SchoolTime.now().isBefore(start)) {
+		return start != null && !SchoolTime.now().isBefore(start);
+	}
+
+	private void validateNotStarted(LectureEntity lecture) {
+		if (isStarted(lecture)) {
 			throw new ResponseStatusException(HttpStatus.FORBIDDEN, "강연이 시작돼 답변할 수 없습니다.");
 		}
 	}
