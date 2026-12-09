@@ -139,6 +139,7 @@ class LecturePreQuestionServiceTest {
 	void getPreQuestionsAllowsSpeaker() {
 		LectureEntity lecture = lecture(LocalDate.now().plusDays(1), true);
 		when(preQuestionRepository.findAllByLectureIdOrderByCreatedAtAscIdAsc(10L)).thenReturn(List.of(question(lecture, student)));
+		when(lectureEnrollmentRepository.findUserIdsByLectureIdAndStatus(10L, EnrollmentStatus.ENROLLED)).thenReturn(List.of(2L));
 
 		List<PreQuestionResponse> responses = service.getPreQuestions(10L, 1L, Role.USER);
 
@@ -156,6 +157,62 @@ class LecturePreQuestionServiceTest {
 		PreQuestionResponse response = PreQuestionResponse.from(question(lecture, teacher));
 		assertEquals("선생님", response.authorName());
 		assertNull(response.authorStudentNumber());
+	}
+
+	@Test
+	@DisplayName("수강을 취소한 학생의 사전질문은 목록에서 뺀다.")
+	void getPreQuestionsHidesCanceledStudent() {
+		LectureEntity lecture = lecture(LocalDate.now().plusDays(1), true);
+		when(preQuestionRepository.findAllByLectureIdOrderByCreatedAtAscIdAsc(10L)).thenReturn(List.of(question(lecture, student)));
+		when(lectureEnrollmentRepository.findUserIdsByLectureIdAndStatus(10L, EnrollmentStatus.ENROLLED)).thenReturn(List.of());
+
+		assertTrue(service.getPreQuestions(10L, 1L, Role.USER).isEmpty());
+	}
+
+	@Test
+	@DisplayName("사전질문 받기를 끈 뒤에는 고칠 수 없다.")
+	void updateRejectsWhenDisabled() {
+		LectureEntity lecture = lecture(LocalDate.now().plusDays(1), false);
+		when(preQuestionRepository.findByIdAndLectureId(100L, 10L)).thenReturn(Optional.of(question(lecture, student)));
+
+		var exception = assertThrows(ResponseStatusException.class,
+				() -> service.update(10L, 100L, 2L, new PreQuestionRequest("수정")));
+		assertEquals(HttpStatus.BAD_REQUEST, exception.getStatusCode());
+	}
+
+	@Test
+	@DisplayName("수강을 취소한 뒤에는 사전질문을 고칠 수 없다.")
+	void updateRejectsCanceledStudent() {
+		LectureEntity lecture = lecture(LocalDate.now().plusDays(1), true);
+		when(preQuestionRepository.findByIdAndLectureId(100L, 10L)).thenReturn(Optional.of(question(lecture, student)));
+		when(lectureEnrollmentRepository.findByLectureIdAndUserId(10L, 2L)).thenReturn(Optional.empty());
+
+		var exception = assertThrows(ResponseStatusException.class,
+				() -> service.update(10L, 100L, 2L, new PreQuestionRequest("수정")));
+		assertEquals(HttpStatus.FORBIDDEN, exception.getStatusCode());
+	}
+
+	@Test
+	@DisplayName("학생회는 강연이 시작된 뒤에도 사전질문을 지울 수 있다.")
+	void deleteAllowsAdminAfterStart() {
+		LectureEntity lecture = lecture(LocalDate.now().minusDays(1), true);
+		LecturePreQuestionEntity question = question(lecture, student);
+		when(preQuestionRepository.findByIdAndLectureId(100L, 10L)).thenReturn(Optional.of(question));
+
+		service.delete(10L, 100L, 3L, Role.ADMIN);
+
+		verify(preQuestionRepository).delete(question);
+	}
+
+	@Test
+	@DisplayName("작성자는 강연이 시작된 뒤에는 사전질문을 지울 수 없다.")
+	void deleteRejectsAuthorAfterStart() {
+		LectureEntity lecture = lecture(LocalDate.now().minusDays(1), true);
+		when(preQuestionRepository.findByIdAndLectureId(100L, 10L)).thenReturn(Optional.of(question(lecture, student)));
+
+		var exception = assertThrows(ResponseStatusException.class,
+				() -> service.delete(10L, 100L, 2L, Role.USER));
+		assertEquals(HttpStatus.FORBIDDEN, exception.getStatusCode());
 	}
 
 	@Test
