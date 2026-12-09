@@ -105,6 +105,10 @@ public class LectureEntity {
 	@Column(name = "tags", length = 500)
 	private List<String> tags = new ArrayList<>();
 
+	/** 사전질문을 받는지. 컬럼 추가 전 강연은 null이라 받지 않는 것으로 본다. */
+	@Column(name = "pre_question_enabled")
+	private Boolean preQuestionEnabled;
+
 	/* 디스코드 알림을 보낸(또는 보내지 않고 넘긴) 시각. 한 번만 보내기 위해 남긴다. */
 	@Column(name = "open_notified_at")
 	private LocalDateTime openNotifiedAt;
@@ -265,6 +269,14 @@ public class LectureEntity {
 
 	public void updateTags(List<String> tags) {
 		this.tags = tags == null ? new ArrayList<>() : new ArrayList<>(tags);
+	}
+
+	public boolean isPreQuestionEnabled() {
+		return Boolean.TRUE.equals(preQuestionEnabled);
+	}
+
+	public void updatePreQuestionEnabled(boolean preQuestionEnabled) {
+		this.preQuestionEnabled = preQuestionEnabled;
 	}
 
 	public LocalDateTime getLectureStartDateTime() {

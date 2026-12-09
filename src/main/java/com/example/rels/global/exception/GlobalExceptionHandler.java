@@ -7,6 +7,7 @@ import org.springframework.http.HttpStatusCode;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.RestControllerAdvice;
+import org.springframework.web.multipart.MaxUploadSizeExceededException;
 import org.springframework.web.server.ResponseStatusException;
 
 import jakarta.servlet.http.HttpServletRequest;
@@ -31,5 +32,18 @@ public class GlobalExceptionHandler {
 				request.getRequestURI());
 
 		return ResponseEntity.status(statusCode).headers(e.getHeaders()).body(body);
+	}
+
+	/** 업로드 파일이 multipart 제한(50MB)을 넘으면 서비스에 닿기 전에 막힌다. */
+	@ExceptionHandler(MaxUploadSizeExceededException.class)
+	public ResponseEntity<ErrorResponse> handleMaxUploadSizeExceeded(MaxUploadSizeExceededException e, HttpServletRequest request) {
+		HttpStatus status = HttpStatus.PAYLOAD_TOO_LARGE;
+		ErrorResponse body = new ErrorResponse(
+				Instant.now(),
+				status.value(),
+				status.getReasonPhrase(),
+				"파일은 50MB 이하만 올릴 수 있습니다.",
+				request.getRequestURI());
+		return ResponseEntity.status(status).body(body);
 	}
 }

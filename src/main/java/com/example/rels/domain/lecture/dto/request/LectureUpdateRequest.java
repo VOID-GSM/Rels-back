@@ -12,6 +12,8 @@ import java.util.List;
 import java.util.Map;
 import java.util.Set;
 
+import jakarta.validation.Valid;
+
 public record LectureUpdateRequest(
 		@NotBlank @Size(max = 100) String title,
 		@NotBlank @Size(max = 800) String description,
@@ -25,6 +27,8 @@ public record LectureUpdateRequest(
 		Set<@NotNull Long> speakerIds,
 		Integer durationMinutes,
 		Set<@NotNull @Min(1) @Max(3) Integer> targetGrades,
-		List<String> tags
+		List<String> tags,
+		Boolean preQuestionEnabled,
+		List<@Valid @NotNull SurveyQuestionRequest> surveyQuestions
 ) {
 }

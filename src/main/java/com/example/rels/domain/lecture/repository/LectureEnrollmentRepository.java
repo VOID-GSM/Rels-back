@@ -6,6 +6,7 @@ import java.util.Optional;
 
 import org.springframework.data.jpa.repository.EntityGraph;
 import org.springframework.data.jpa.repository.JpaRepository;
+import org.springframework.data.jpa.repository.Lock;
 import org.springframework.data.jpa.repository.Modifying;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
@@ -13,9 +14,21 @@ import org.springframework.data.repository.query.Param;
 import com.example.rels.domain.lecture.entity.EnrollmentStatus;
 import com.example.rels.domain.lecture.entity.LectureEnrollmentEntity;
 
+import jakarta.persistence.LockModeType;
+
 public interface LectureEnrollmentRepository extends JpaRepository<LectureEnrollmentEntity, Long> {
 
 	Optional<LectureEnrollmentEntity> findByLectureIdAndUserId(Long lectureId, Long userId);
+
+	/** 같은 학생의 요청을 차례로 처리하려고 그 학생의 신청 행을 잠근다. */
+	@Lock(LockModeType.PESSIMISTIC_WRITE)
+	@Query("select e from LectureEnrollmentEntity e where e.lecture.id = :lectureId and e.user.id = :userId")
+	Optional<LectureEnrollmentEntity> findByLectureIdAndUserIdForUpdate(@Param("lectureId") Long lectureId,
+																		@Param("userId") Long userId);
+
+	@Query("select e.user.id from LectureEnrollmentEntity e where e.lecture.id = :lectureId and e.status = :status")
+	List<Long> findUserIdsByLectureIdAndStatus(@Param("lectureId") Long lectureId,
+											   @Param("status") EnrollmentStatus status);
 
 	long countByLectureIdAndStatus(Long lectureId, EnrollmentStatus status);
 

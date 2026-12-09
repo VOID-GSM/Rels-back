@@ -11,11 +11,14 @@ import com.example.rels.domain.lecture.entity.LectureEntity;
 import com.example.rels.domain.lecture.entity.LectureStatus;
 import com.example.rels.domain.lecture.repository.LectureEnrollmentCountProjection;
 import com.example.rels.domain.lecture.repository.LectureEnrollmentRepository;
+import com.example.rels.domain.lecture.repository.LectureMaterialRepository;
 import com.example.rels.domain.lecture.repository.LectureRepository;
 import com.example.rels.domain.lecture.service.LectureAccessValidator;
 import com.example.rels.domain.lecture.service.LectureDiscordEvents;
 import com.example.rels.domain.lecture.service.LectureLifecycleHandler;
+import com.example.rels.domain.lecture.service.LectureMaterialStorage;
 import com.example.rels.domain.lecture.service.LectureService;
+import com.example.rels.domain.lecture.service.LectureSurveyService;
 import com.example.rels.domain.lecture.service.LectureTimeValidator;
 import com.example.rels.domain.user.entity.Role;
 import com.example.rels.domain.user.entity.UserEntity;
@@ -66,6 +69,15 @@ class LectureServiceTest {
 	@Mock
 	private LectureDiscordEvents discordEvents;
 
+	@Mock
+	private LectureMaterialRepository lectureMaterialRepository;
+
+	@Mock
+	private LectureMaterialStorage materialStorage;
+
+	@Mock
+	private LectureSurveyService surveyService;
+
 	private LectureLifecycleHandler lifecycleHandler;
 
 	private LectureService lectureService;
@@ -80,7 +92,10 @@ class LectureServiceTest {
 				timeValidator,
 				lifecycleHandler,
 				new LectureAccessValidator(lectureRepository),
-				discordEvents
+				discordEvents,
+				lectureMaterialRepository,
+				materialStorage,
+				surveyService
 		);
 	}
 
@@ -220,7 +235,7 @@ class LectureServiceTest {
 	@DisplayName("전체 정원과 학년별 정원을 동시에 설정하면 거절한다.")
 	void createLectureRejectsTotalAndGradeCapacityTogether() {
 		LocalDateTime deadline = LocalDateTime.now().plusHours(12);
-		var request = new LectureCreateRequest("title", "description", Map.of(1, 10), 20, "장소", LocalDate.now().plusDays(1), LocalTime.NOON, deadline, null, Set.of(), null, null, null);
+		var request = new LectureCreateRequest("title", "description", Map.of(1, 10), 20, "장소", LocalDate.now().plusDays(1), LocalTime.NOON, deadline, null, Set.of(), null, null, null, null, null);
 
 		var exception = assertThrows(ResponseStatusException.class, () -> lectureService.createLecture(1L, request));
 		assertEquals(HttpStatus.BAD_REQUEST, exception.getStatusCode());
@@ -232,7 +247,7 @@ class LectureServiceTest {
 		UserEntity creator = TestEntityFactory.createUser("creator@test.com", "creator", "1000000000", Role.USER, 1L);
 
 		LocalDateTime deadline = LocalDateTime.now().plusHours(12);
-		var request = new LectureCreateRequest("title", "description", null, 31, "장소", LocalDate.now().plusDays(1), LocalTime.NOON, deadline, null, Set.of(), null, null, null);
+		var request = new LectureCreateRequest("title", "description", null, 31, "장소", LocalDate.now().plusDays(1), LocalTime.NOON, deadline, null, Set.of(), null, null, null, null, null);
 
 		when(userRepository.findById(1L)).thenReturn(Optional.of(creator));
 		doNothing().when(timeValidator).validateApplicationDeadline(any(), any(), any());
@@ -257,7 +272,7 @@ class LectureServiceTest {
 		LectureEntity lecture = TestEntityFactory.createLecture("title", "description", creator, "장소", LocalDate.now().plusDays(1), LocalTime.NOON, LocalDateTime.now().plusDays(1), 20, 1L);
 
 		LocalDateTime deadline = LocalDateTime.now().plusHours(12);
-		LectureUpdateRequest request = new LectureUpdateRequest("updated title", "updated description", null, 20, "updated 장소", LocalDate.now().plusDays(2), LocalTime.NOON, deadline, null, Set.of(), null, null, null);
+		LectureUpdateRequest request = new LectureUpdateRequest("updated title", "updated description", null, 20, "updated 장소", LocalDate.now().plusDays(2), LocalTime.NOON, deadline, null, Set.of(), null, null, null, null, null);
 
 		doNothing().when(timeValidator).validateApplicationDeadline(any(), any(), any());
 		when(lectureRepository.findByIdForUpdate(1L)).thenReturn(Optional.of(lecture));
@@ -277,7 +292,7 @@ class LectureServiceTest {
 		UserEntity creator = TestEntityFactory.createUser("creator@test.com", "creator", "1000000000", Role.USER, 1L);
 		LectureEntity lecture = TestEntityFactory.createLecture("title", "description", creator, "장소", LocalDate.now().plusDays(3), LocalTime.NOON, LocalDateTime.now().plusDays(2), 20, 1L);
 
-		LectureUpdateRequest request = new LectureUpdateRequest("title", "description", null, 20, "장소", LocalDate.now().plusDays(3), LocalTime.NOON, LocalDateTime.now().plusDays(2), LocalDateTime.now().plusDays(1), Set.of(), null, null, null);
+		LectureUpdateRequest request = new LectureUpdateRequest("title", "description", null, 20, "장소", LocalDate.now().plusDays(3), LocalTime.NOON, LocalDateTime.now().plusDays(2), LocalDateTime.now().plusDays(1), Set.of(), null, null, null, null, null);
 
 		when(lectureRepository.findByIdForUpdate(1L)).thenReturn(Optional.of(lecture));
 		when(lectureEnrollmentRepository.existsByLectureId(1L)).thenReturn(true);
@@ -295,7 +310,7 @@ class LectureServiceTest {
 		LocalDateTime pastOpenAt = LocalDateTime.of(2026, 1, 1, 9, 0);
 		lecture.updateApplicationOpenAt(pastOpenAt);
 
-		LectureUpdateRequest request = new LectureUpdateRequest("new title", "description", null, 20, "장소", LocalDate.now().plusDays(3), LocalTime.NOON, LocalDateTime.now().plusDays(2), pastOpenAt, Set.of(), null, null, null);
+		LectureUpdateRequest request = new LectureUpdateRequest("new title", "description", null, 20, "장소", LocalDate.now().plusDays(3), LocalTime.NOON, LocalDateTime.now().plusDays(2), pastOpenAt, Set.of(), null, null, null, null, null);
 
 		when(lectureRepository.findByIdForUpdate(1L)).thenReturn(Optional.of(lecture));
 		lenient().when(lectureEnrollmentRepository.countByLectureIdAndStatus(eq(1L), any())).thenReturn(0L);
@@ -315,7 +330,7 @@ class LectureServiceTest {
 		LectureEntity lecture = TestEntityFactory.createLecture("title", "description", creator, "장소", LocalDate.now().plusDays(3), LocalTime.NOON, LocalDateTime.now().plusDays(2), 20, 1L);
 		LocalDateTime newOpenAt = LocalDateTime.now().plusDays(1);
 
-		LectureUpdateRequest request = new LectureUpdateRequest("title", "description", null, 20, "장소", LocalDate.now().plusDays(3), LocalTime.NOON, LocalDateTime.now().plusDays(2), newOpenAt, Set.of(), null, null, null);
+		LectureUpdateRequest request = new LectureUpdateRequest("title", "description", null, 20, "장소", LocalDate.now().plusDays(3), LocalTime.NOON, LocalDateTime.now().plusDays(2), newOpenAt, Set.of(), null, null, null, null, null);
 
 		when(lectureRepository.findByIdForUpdate(1L)).thenReturn(Optional.of(lecture));
 		when(lectureEnrollmentRepository.existsByLectureId(1L)).thenReturn(false);
@@ -335,7 +350,7 @@ class LectureServiceTest {
 		LectureEntity lecture = TestEntityFactory.createLecture("title", "description", creator, "장소", LocalDate.now().plusDays(1), LocalTime.NOON, LocalDateTime.now().plusDays(1), 20, 1L);
 
 		LocalDateTime deadline = LocalDateTime.now().plusHours(12);
-		LectureUpdateRequest request = new LectureUpdateRequest("updated title", "updated description", null, 20, "updated 장소", LocalDate.now().plusDays(2), LocalTime.NOON, deadline, null, Set.of(), null, null, null);
+		LectureUpdateRequest request = new LectureUpdateRequest("updated title", "updated description", null, 20, "updated 장소", LocalDate.now().plusDays(2), LocalTime.NOON, deadline, null, Set.of(), null, null, null, null, null);
 
 		doNothing().when(timeValidator).validateApplicationDeadline(any(), any(), any());
 		when(lectureRepository.findByIdForUpdate(1L)).thenReturn(Optional.of(lecture));
@@ -398,7 +413,7 @@ class LectureServiceTest {
 	@DisplayName("강연 진행 시간은 60분 또는 120분이 아니면 거절한다.")
 	void createLectureRejectsInvalidDuration() {
 		LocalDateTime deadline = LocalDateTime.now().plusHours(12);
-		var request = new LectureCreateRequest("title", "description", null, 20, "장소", LocalDate.now().plusDays(1), LocalTime.NOON, deadline, null, Set.of(), 90, null, null);
+		var request = new LectureCreateRequest("title", "description", null, 20, "장소", LocalDate.now().plusDays(1), LocalTime.NOON, deadline, null, Set.of(), 90, null, null, null, null);
 
 		var exception = assertThrows(ResponseStatusException.class, () -> lectureService.createLecture(1L, request));
 		assertEquals(HttpStatus.BAD_REQUEST, exception.getStatusCode());
@@ -408,7 +423,7 @@ class LectureServiceTest {
 	@DisplayName("강연 생성 시 진행 시간 120분을 저장한다.")
 	void createLectureStoresTwoHourDuration() {
 		UserEntity creator = TestEntityFactory.createUser("creator@test.com", "creator", "1000000000", Role.USER, 1L);
-		var request = new LectureCreateRequest("title", "description", null, 20, "장소", LocalDate.now().plusDays(1), LocalTime.NOON, LocalDateTime.now().plusHours(12), null, Set.of(), 120, null, null);
+		var request = new LectureCreateRequest("title", "description", null, 20, "장소", LocalDate.now().plusDays(1), LocalTime.NOON, LocalDateTime.now().plusHours(12), null, Set.of(), 120, null, null, null, null);
 
 		when(userRepository.findById(1L)).thenReturn(Optional.of(creator));
 		when(lectureRepository.save(any(LectureEntity.class))).thenAnswer(invocation -> {
@@ -431,7 +446,7 @@ class LectureServiceTest {
 		UserEntity creator = TestEntityFactory.createUser("creator@test.com", "creator", "1000000000", Role.USER, 1L);
 		LectureEntity lecture = TestEntityFactory.createLecture("title", "description", creator, "장소", LocalDate.now().plusDays(3), LocalTime.NOON, LocalDateTime.now().plusDays(2), 20, 1L);
 		lecture.updateDurationMinutes(120);
-		LectureUpdateRequest request = new LectureUpdateRequest("new title", "description", null, 20, "장소", LocalDate.now().plusDays(3), LocalTime.NOON, LocalDateTime.now().plusDays(2), null, Set.of(), null, null, null);
+		LectureUpdateRequest request = new LectureUpdateRequest("new title", "description", null, 20, "장소", LocalDate.now().plusDays(3), LocalTime.NOON, LocalDateTime.now().plusDays(2), null, Set.of(), null, null, null, null, null);
 
 		when(lectureRepository.findByIdForUpdate(1L)).thenReturn(Optional.of(lecture));
 		lenient().when(lectureEnrollmentRepository.countByLectureIdAndStatus(eq(1L), any())).thenReturn(0L);
@@ -447,7 +462,7 @@ class LectureServiceTest {
 	void updateLectureChangesDurationBeforeStart() {
 		UserEntity creator = TestEntityFactory.createUser("creator@test.com", "creator", "1000000000", Role.USER, 1L);
 		LectureEntity lecture = TestEntityFactory.createLecture("title", "description", creator, "장소", LocalDate.now().plusDays(3), LocalTime.NOON, LocalDateTime.now().plusDays(2), 20, 1L);
-		LectureUpdateRequest request = new LectureUpdateRequest("title", "description", null, 20, "장소", LocalDate.now().plusDays(3), LocalTime.NOON, LocalDateTime.now().plusDays(2), null, Set.of(), 120, null, null);
+		LectureUpdateRequest request = new LectureUpdateRequest("title", "description", null, 20, "장소", LocalDate.now().plusDays(3), LocalTime.NOON, LocalDateTime.now().plusDays(2), null, Set.of(), 120, null, null, null, null);
 
 		when(lectureRepository.findByIdForUpdate(1L)).thenReturn(Optional.of(lecture));
 		lenient().when(lectureEnrollmentRepository.countByLectureIdAndStatus(eq(1L), any())).thenReturn(0L);
@@ -462,7 +477,7 @@ class LectureServiceTest {
 	@Test
 	@DisplayName("강연 수정 시 진행 시간이 60분 또는 120분이 아니면 거절한다.")
 	void updateLectureRejectsInvalidDuration() {
-		LectureUpdateRequest request = new LectureUpdateRequest("title", "description", null, 20, "장소", LocalDate.now().plusDays(3), LocalTime.NOON, LocalDateTime.now().plusDays(2), null, Set.of(), 90, null, null);
+		LectureUpdateRequest request = new LectureUpdateRequest("title", "description", null, 20, "장소", LocalDate.now().plusDays(3), LocalTime.NOON, LocalDateTime.now().plusDays(2), null, Set.of(), 90, null, null, null, null);
 
 		var exception = assertThrows(ResponseStatusException.class, () -> lectureService.updateLecture(1L, 1L, Role.USER, request));
 		assertEquals(HttpStatus.BAD_REQUEST, exception.getStatusCode());
@@ -477,7 +492,7 @@ class LectureServiceTest {
 				startedAt.toLocalDate(), startedAt.toLocalTime(), startedAt.minusDays(1), 20, 1L);
 		lecture.open();
 		LectureUpdateRequest request = new LectureUpdateRequest("title", "description", null, 20, "장소",
-				startedAt.toLocalDate(), startedAt.toLocalTime(), startedAt.minusDays(1), null, Set.of(), 120, null, null);
+				startedAt.toLocalDate(), startedAt.toLocalTime(), startedAt.minusDays(1), null, Set.of(), 120, null, null, null, null);
 
 		when(lectureRepository.findByIdForUpdate(1L)).thenReturn(Optional.of(lecture));
 
@@ -491,7 +506,7 @@ class LectureServiceTest {
 	@DisplayName("강연을 만들면 학생회 채널로 접수 알림을 발행한다.")
 	void createLecturePublishesSubmittedEvent() {
 		UserEntity creator = TestEntityFactory.createUser("creator@test.com", "creator", "1000000000", Role.USER, 1L);
-		var request = new LectureCreateRequest("title", "description", null, 20, "장소", LocalDate.now().plusDays(1), LocalTime.NOON, LocalDateTime.now().plusHours(12), null, Set.of(), null, null, null);
+		var request = new LectureCreateRequest("title", "description", null, 20, "장소", LocalDate.now().plusDays(1), LocalTime.NOON, LocalDateTime.now().plusHours(12), null, Set.of(), null, null, null, null, null);
 
 		when(userRepository.findById(1L)).thenReturn(Optional.of(creator));
 		when(lectureRepository.save(any(LectureEntity.class))).thenAnswer(invocation -> {
@@ -528,7 +543,7 @@ class LectureServiceTest {
 	void createLectureStoresTargetGradesAndNormalizedTags() {
 		UserEntity creator = TestEntityFactory.createUser("creator@test.com", "creator", "1000000000", Role.USER, 1L);
 		var request = new LectureCreateRequest("title", "description", null, 20, "장소", LocalDate.now().plusDays(1), LocalTime.NOON, LocalDateTime.now().plusHours(12), null, Set.of(), null,
-				Set.of(3, 2), List.of(" #Spring ", "spring", "백엔드", "  ", "C#"));
+				Set.of(3, 2), List.of(" #Spring ", "spring", "백엔드", "  ", "C#"), null, null);
 
 		when(userRepository.findById(1L)).thenReturn(Optional.of(creator));
 		when(lectureRepository.save(any(LectureEntity.class))).thenAnswer(invocation -> {
@@ -549,7 +564,7 @@ class LectureServiceTest {
 	@DisplayName("태그가 5개를 넘으면 거절한다.")
 	void createLectureRejectsTooManyTags() {
 		var request = new LectureCreateRequest("title", "description", null, 20, "장소", LocalDate.now().plusDays(1), LocalTime.NOON, LocalDateTime.now().plusHours(12), null, Set.of(), null,
-				null, List.of("a", "b", "c", "d", "e", "f"));
+				null, List.of("a", "b", "c", "d", "e", "f"), null, null);
 
 		var exception = assertThrows(ResponseStatusException.class, () -> lectureService.createLecture(1L, request));
 		assertEquals(HttpStatus.BAD_REQUEST, exception.getStatusCode());
@@ -559,7 +574,7 @@ class LectureServiceTest {
 	@DisplayName("20자가 넘는 태그는 거절한다.")
 	void createLectureRejectsTooLongTag() {
 		var request = new LectureCreateRequest("title", "description", null, 20, "장소", LocalDate.now().plusDays(1), LocalTime.NOON, LocalDateTime.now().plusHours(12), null, Set.of(), null,
-				null, List.of("a".repeat(21)));
+				null, List.of("a".repeat(21)), null, null);
 
 		var exception = assertThrows(ResponseStatusException.class, () -> lectureService.createLecture(1L, request));
 		assertEquals(HttpStatus.BAD_REQUEST, exception.getStatusCode());
@@ -572,7 +587,7 @@ class LectureServiceTest {
 		LectureEntity lecture = TestEntityFactory.createLecture("title", "description", creator, "장소", LocalDate.now().plusDays(3), LocalTime.NOON, LocalDateTime.now().plusDays(2), 20, 1L);
 		lecture.updateTargetGrades(Set.of(1));
 		lecture.updateTags(List.of("AI"));
-		LectureUpdateRequest request = new LectureUpdateRequest("new title", "description", null, 20, "장소", LocalDate.now().plusDays(3), LocalTime.NOON, LocalDateTime.now().plusDays(2), null, Set.of(), null, null, null);
+		LectureUpdateRequest request = new LectureUpdateRequest("new title", "description", null, 20, "장소", LocalDate.now().plusDays(3), LocalTime.NOON, LocalDateTime.now().plusDays(2), null, Set.of(), null, null, null, null, null);
 
 		when(lectureRepository.findByIdForUpdate(1L)).thenReturn(Optional.of(lecture));
 		lenient().when(lectureEnrollmentRepository.countByLectureIdAndStatus(eq(1L), any())).thenReturn(0L);
@@ -592,7 +607,7 @@ class LectureServiceTest {
 		lecture.updateTargetGrades(Set.of(1));
 		lecture.updateTags(List.of("AI"));
 		LectureUpdateRequest request = new LectureUpdateRequest("title", "description", null, 20, "장소", LocalDate.now().plusDays(3), LocalTime.NOON, LocalDateTime.now().plusDays(2), null, Set.of(), null,
-				Set.of(2, 3), List.of());
+				Set.of(2, 3), List.of(), null, null);
 
 		when(lectureRepository.findByIdForUpdate(1L)).thenReturn(Optional.of(lecture));
 		lenient().when(lectureEnrollmentRepository.countByLectureIdAndStatus(eq(1L), any())).thenReturn(0L);
@@ -608,7 +623,7 @@ class LectureServiceTest {
 	@DisplayName("학년별 정원이 0인 학년은 중점 학년으로 지정할 수 없다.")
 	void createLectureRejectsTargetGradeWithoutCapacity() {
 		var request = new LectureCreateRequest("title", "description", Map.of(1, 0, 2, 10, 3, 10), null, "장소", LocalDate.now().plusDays(1), LocalTime.NOON, LocalDateTime.now().plusHours(12), null, Set.of(), null,
-				Set.of(1, 2), null);
+				Set.of(1, 2), null, null, null);
 
 		var exception = assertThrows(ResponseStatusException.class, () -> lectureService.createLecture(1L, request));
 		assertEquals(HttpStatus.BAD_REQUEST, exception.getStatusCode());
@@ -622,7 +637,7 @@ class LectureServiceTest {
 		lecture.setCapacityByGrade(Map.of(1, 10, 2, 10));
 		lecture.updateTargetGrades(Set.of(1));
 		LectureUpdateRequest request = new LectureUpdateRequest("title", "description", Map.of(2, 10), null, "장소", LocalDate.now().plusDays(3), LocalTime.NOON, LocalDateTime.now().plusDays(2), null, Set.of(), null,
-				null, null);
+				null, null, null, null);
 
 		when(lectureRepository.findByIdForUpdate(1L)).thenReturn(Optional.of(lecture));
 
@@ -637,7 +652,7 @@ class LectureServiceTest {
 		UserEntity creator = TestEntityFactory.createUser("creator@test.com", "creator", "1000000000", Role.USER, 1L);
 		String twentyEmojis = "\uD83D\uDE00".repeat(20);
 		var request = new LectureCreateRequest("title", "description", null, 20, "장소", LocalDate.now().plusDays(1), LocalTime.NOON, LocalDateTime.now().plusHours(12), null, Set.of(), null,
-				null, List.of("Spring  Boot", "spring boot", twentyEmojis));
+				null, List.of("Spring  Boot", "spring boot", twentyEmojis), null, null);
 
 		when(userRepository.findById(1L)).thenReturn(Optional.of(creator));
 		when(lectureRepository.save(any(LectureEntity.class))).thenAnswer(invocation -> {
