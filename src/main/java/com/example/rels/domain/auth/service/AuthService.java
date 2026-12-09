@@ -130,23 +130,34 @@ public class AuthService {
 
 		UserEntity user = userRepository.findById(refreshTokenEntity.getUserId())
 				.orElseThrow(() -> new ResponseStatusException(HttpStatus.UNAUTHORIZED, "사용자를 찾을 수 없습니다."));
-
-		String newAccessToken = jwtTokenProvider.createToken(user);
-		String newRefreshToken = jwtTokenProvider.createRefreshToken(user);
+		// 승인이 취소(거절)된 구글·카카오 사용자는 토큰을 다시 받을 수 없다.
+		if (!user.isApproved()) {
+			refreshTokenRepository.delete(refreshTokenEntity);
+			throw new ResponseStatusException(HttpStatus.FORBIDDEN, "승인되지 않은 사용자입니다.");
+		}
 
 		refreshTokenRepository.delete(refreshTokenEntity);
+		return issueTokens(user);
+	}
+
+	/** 승인된 사용자에게 액세스·리프레시 토큰을 새로 발급한다. 트랜잭션 안에서 불러야 한다. */
+	public OAuthSignInResponse issueTokens(UserEntity user) {
+		String accessToken = jwtTokenProvider.createToken(user);
+		String refreshToken = jwtTokenProvider.createRefreshToken(user);
+
 		LocalDateTime expiresAt = LocalDateTime.now().plusMinutes(refreshTokenValidityInMinutes);
-		RefreshTokenEntity newRefreshTokenEntity = refreshTokenRepository.save(
-				new RefreshTokenEntity(user.getId(), newRefreshToken, expiresAt));
+		RefreshTokenEntity savedRefreshToken = refreshTokenRepository.save(
+				new RefreshTokenEntity(user.getId(), refreshToken, expiresAt));
 
 		return new OAuthSignInResponse(
-				newAccessToken,
-				newRefreshTokenEntity.getToken(),
+				accessToken,
+				savedRefreshToken.getToken(),
 				user.getId(),
 				user.getEmail(),
 				user.getName(),
 				user.getStudentNumber(),
-				user.getRole().name());
+				user.getRole().name(),
+				user.getUserType().name());
 	}
 
 	@Transactional
@@ -173,26 +184,11 @@ public class AuthService {
 
 	private OAuthSignInResponse saveUserAndIssueTokens(String email, Student student) {
 		UserEntity user = findOrCreateUser(email, student.getName(), String.valueOf(student.getStudentNumber()), student.getRole());
-
-		String accessToken = jwtTokenProvider.createToken(user);
-		String refreshToken = jwtTokenProvider.createRefreshToken(user);
-
-		LocalDateTime expiresAt = LocalDateTime.now().plusMinutes(refreshTokenValidityInMinutes);
-		RefreshTokenEntity savedRefreshToken = refreshTokenRepository.save(
-				new RefreshTokenEntity(user.getId(), refreshToken, expiresAt));
-
-		return new OAuthSignInResponse(
-				accessToken,
-				savedRefreshToken.getToken(),
-				user.getId(),
-				user.getEmail(),
-				user.getName(),
-				user.getStudentNumber(),
-				user.getRole().name());
+		return issueTokens(user);
 	}
 
 	private UserEntity findOrCreateUser(String email, String name, String studentNumber, team.themoment.datagsm.sdk.oauth.model.StudentRole studentRole) {
-		return userRepository.findByEmail(email)
+		return userRepository.findByEmailAndOauthProviderIsNull(email)
 				.map(existing -> {
 					existing.updateProfile(name, studentNumber, existing.getRole());
 					return existing;

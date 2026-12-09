@@ -56,6 +56,8 @@ public class SecurityConfig {
 					.permitAll()
 					.requestMatchers(HttpMethod.GET, "/api/auth/dg/start", "/api/auth/dg/callback").permitAll()
 					.requestMatchers(HttpMethod.POST, "/api/auth/signin", "/api/auth/refresh").permitAll()
+					.requestMatchers(HttpMethod.GET, "/api/auth/oauth/*/start", "/api/auth/oauth/*/callback").permitAll()
+					.requestMatchers(HttpMethod.POST, "/api/auth/oauth/signin", "/api/auth/signup", "/api/auth/logout").permitAll()
 					.requestMatchers("/error").permitAll()
 					// 기타 허용 경로
 					.requestMatchers("/", "/intro", "/signin", "/callback").permitAll()

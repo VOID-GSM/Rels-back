@@ -6,6 +6,15 @@ oauth:
     client-id: ${DATAGSM_CLIENT_ID}
     client-secret: ${DATAGSM_CLIENT_SECRET}
     redirect-uris: ${DATAGSM_REDIRECT_URIS}
+  # 선생님·졸업생 로그인. client-id가 비어 있으면 그 로그인은 꺼진다. redirect-uris는 쉼표로 여러 개.
+  google:
+    client-id: ${GOOGLE_CLIENT_ID:}
+    client-secret: ${GOOGLE_CLIENT_SECRET:}
+    redirect-uris: ${GOOGLE_REDIRECT_URIS:}
+  kakao:
+    client-id: ${KAKAO_CLIENT_ID:}
+    client-secret: ${KAKAO_CLIENT_SECRET:}
+    redirect-uris: ${KAKAO_REDIRECT_URIS:}
 
 spring:
   autoconfigure:

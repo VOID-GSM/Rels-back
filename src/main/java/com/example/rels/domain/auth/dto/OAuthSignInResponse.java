@@ -7,6 +7,7 @@ public record OAuthSignInResponse(
 		String email,
 		String name,
 		String studentNumber,
-		String role) {
+		String role,
+		String userType) {
 }
 
