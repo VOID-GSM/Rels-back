@@ -91,6 +91,27 @@ class LectureEnrollmentServiceTest {
     }
 
     @Test
+    @DisplayName("선생님·졸업생은 수강 신청할 수 없다")
+    void enrollRejectsTeacher() {
+        UserEntity creator = TestEntityFactory.createUser("creator@test.com", "creator", "1000000000", Role.USER, 1L);
+        UserEntity teacher = UserEntity.signupRequest(com.example.rels.domain.user.entity.OAuthProvider.GOOGLE, "g-1",
+                null, "김선생", com.example.rels.domain.user.entity.UserType.TEACHER, LocalDateTime.now());
+        teacher.decideSignup(com.example.rels.domain.user.entity.SignupStatus.APPROVED, null);
+        TestEntityFactory.setId(teacher, 2L);
+        LectureEntity lecture = TestEntityFactory.createLecture("title", "description", creator, "장소", LocalDate.now().plusDays(2), LocalTime.NOON, LocalDateTime.now().plusDays(1), 30, 1L);
+        lecture.updateApprovalStatus(com.example.rels.domain.lecture.entity.ApprovalStatus.APPROVED, null);
+
+        when(lectureRepository.findByIdForUpdate(1L)).thenReturn(Optional.of(lecture));
+        when(userRepository.findById(2L)).thenReturn(Optional.of(teacher));
+
+        var exception = assertThrows(ResponseStatusException.class, () -> lectureEnrollmentService.enroll(1L, 2L));
+
+        assertEquals(HttpStatus.FORBIDDEN, exception.getStatusCode());
+        assertTrue(exception.getReason().contains("선생님"));
+        verify(lectureEnrollmentRepository, never()).save(any());
+    }
+
+    @Test
     void enrollRejectsSpeaker() {
         UserEntity creator = TestEntityFactory.createUser("creator@test.com", "creator", "1000000000", Role.USER, 1L);
         UserEntity speaker = TestEntityFactory.createUser("speaker@test.com", "speaker", "1000000001", Role.USER, 2L);
