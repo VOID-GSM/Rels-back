@@ -45,10 +45,14 @@ public class LectureMaterialService {
 		this.storage = storage;
 	}
 
-	/** 연사만 올린다. 강연에 락을 걸어 동시에 올려도 10개를 넘지 않게 한다. */
+	/**
+	 * 연사만 올린다. 파일은 락 없이 먼저 저장하고, 강연에 락을 건 뒤에는 개수 확인과 DB 저장만 한다.
+	 * 수강 신청도 같은 강연 락을 쓰므로 파일 복사 동안 신청이 막히지 않게 하려는 것이다.
+	 * 락 안에서 10개를 넘으면 롤백되고, 미리 저장한 파일은 롤백 때 지운다.
+	 */
 	@Transactional
 	public LectureMaterialResponse upload(Long lectureId, Long userId, MultipartFile file) {
-		LectureEntity lecture = accessValidator.requireLectureForUpdate(lectureId);
+		LectureEntity lecture = accessValidator.requireLecture(lectureId);
 		if (!lecture.isSpeaker(userId)) {
 			throw new ResponseStatusException(HttpStatus.FORBIDDEN, "연사만 자료를 올릴 수 있습니다.");
 		}
@@ -63,14 +67,16 @@ public class LectureMaterialService {
 		if (!CONTENT_TYPES.containsKey(extension)) {
 			throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "PPT(.ppt, .pptx) 또는 PDF 파일만 올릴 수 있습니다.");
 		}
-		if (lectureMaterialRepository.countByLectureId(lectureId) >= MAX_MATERIAL_COUNT) {
-			throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "자료는 강연당 최대 " + MAX_MATERIAL_COUNT + "개까지 올릴 수 있습니다.");
-		}
+		// 이미 가득 찼으면 파일을 쓰기 전에 거절한다. 동시에 올리는 경우는 아래 락 안에서 다시 본다.
+		validateMaterialCount(lectureId);
 		UserEntity uploader = userRepository.findById(userId)
 				.orElseThrow(() -> new ResponseStatusException(HttpStatus.UNAUTHORIZED, "사용자를 찾을 수 없습니다."));
 
 		String storedName = storage.save(lectureId, file, extension);
 		storage.deleteIfRolledBack(lectureId, storedName);
+
+		accessValidator.requireLectureForUpdate(lectureId);
+		validateMaterialCount(lectureId);
 
 		LectureMaterialEntity saved = lectureMaterialRepository.save(new LectureMaterialEntity(
 				lecture, uploader, originalName, storedName, CONTENT_TYPES.get(extension), file.getSize()));
@@ -97,6 +103,12 @@ public class LectureMaterialService {
 		LectureMaterialEntity material = requireMaterial(lectureId, materialId);
 		lectureMaterialRepository.delete(material);
 		storage.deleteAfterCommit(lectureId, material.getStoredName());
+	}
+
+	private void validateMaterialCount(Long lectureId) {
+		if (lectureMaterialRepository.countByLectureId(lectureId) >= MAX_MATERIAL_COUNT) {
+			throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "자료는 강연당 최대 " + MAX_MATERIAL_COUNT + "개까지 올릴 수 있습니다.");
+		}
 	}
 
 	private LectureMaterialEntity requireMaterial(Long lectureId, Long materialId) {

@@ -73,6 +73,7 @@ class LectureMaterialServiceTest {
 	@Test
 	@DisplayName("연사가 PPT를 올리면 서버 폴더에 UUID 이름으로 저장한다.")
 	void uploadStoresFile() throws Exception {
+		when(lectureRepository.findById(10L)).thenReturn(Optional.of(lecture));
 		when(lectureRepository.findByIdForUpdate(10L)).thenReturn(Optional.of(lecture));
 		when(materialRepository.countByLectureId(10L)).thenReturn(0L);
 		when(userRepository.findById(1L)).thenReturn(Optional.of(speaker));
@@ -90,7 +91,7 @@ class LectureMaterialServiceTest {
 	@Test
 	@DisplayName("연사가 아니면 자료를 올릴 수 없다.")
 	void uploadRejectsNonSpeaker() {
-		when(lectureRepository.findByIdForUpdate(10L)).thenReturn(Optional.of(lecture));
+		when(lectureRepository.findById(10L)).thenReturn(Optional.of(lecture));
 
 		var exception = assertThrows(ResponseStatusException.class, () -> service.upload(10L, 2L, file("a.pdf")));
 		assertEquals(HttpStatus.FORBIDDEN, exception.getStatusCode());
@@ -99,7 +100,7 @@ class LectureMaterialServiceTest {
 	@Test
 	@DisplayName("PPT, PDF가 아닌 파일은 거절한다.")
 	void uploadRejectsOtherExtension() {
-		when(lectureRepository.findByIdForUpdate(10L)).thenReturn(Optional.of(lecture));
+		when(lectureRepository.findById(10L)).thenReturn(Optional.of(lecture));
 
 		var exception = assertThrows(ResponseStatusException.class, () -> service.upload(10L, 1L, file("a.exe")));
 		assertEquals(HttpStatus.BAD_REQUEST, exception.getStatusCode());
@@ -108,11 +109,26 @@ class LectureMaterialServiceTest {
 	@Test
 	@DisplayName("강연당 10개를 넘게 올릴 수 없다.")
 	void uploadRejectsOverLimit() {
-		when(lectureRepository.findByIdForUpdate(10L)).thenReturn(Optional.of(lecture));
+		when(lectureRepository.findById(10L)).thenReturn(Optional.of(lecture));
 		when(materialRepository.countByLectureId(10L)).thenReturn(10L);
 
 		var exception = assertThrows(ResponseStatusException.class, () -> service.upload(10L, 1L, file("a.pdf")));
 		assertEquals(HttpStatus.BAD_REQUEST, exception.getStatusCode());
+		verify(lectureRepository, never()).findByIdForUpdate(10L);
+		assertFalse(Files.exists(uploadDir.resolve("10")));
+	}
+
+	@Test
+	@DisplayName("동시에 올려 락 안에서 다시 세었을 때 10개가 차 있으면 거절한다.")
+	void uploadRechecksCountUnderLock() {
+		when(lectureRepository.findById(10L)).thenReturn(Optional.of(lecture));
+		when(lectureRepository.findByIdForUpdate(10L)).thenReturn(Optional.of(lecture));
+		when(materialRepository.countByLectureId(10L)).thenReturn(9L, 10L);
+		when(userRepository.findById(1L)).thenReturn(Optional.of(speaker));
+
+		var exception = assertThrows(ResponseStatusException.class, () -> service.upload(10L, 1L, file("a.pdf")));
+		assertEquals(HttpStatus.BAD_REQUEST, exception.getStatusCode());
+		verify(materialRepository, never()).save(any());
 	}
 
 	@Test
