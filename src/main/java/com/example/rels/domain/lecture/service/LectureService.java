@@ -464,7 +464,8 @@ import java.util.Locale;
 	
 		private List<LectureSpeakerResponse> toSpeakerResponses(LectureEntity lecture) {
 			return lecture.getSpeakers().stream()
-					.map(speaker -> new LectureSpeakerResponse(speaker.getId(), speaker.getName(), speaker.getStudentNumber()))
+					.map(speaker -> new LectureSpeakerResponse(speaker.getId(), speaker.getName(), speaker.getStudentNumber(),
+							speaker.getUserType().name()))
 					.toList();
 		}
 	
