@@ -42,6 +42,9 @@ public interface LectureRepository extends JpaRepository<LectureEntity, Long> {
 
 	List<LectureEntity> findAllByStatusNot(LectureStatus status);
 
+	/** 자동 종료 대상을 찾으려고 라이브가 켜진 강연만 가져온다. */
+	List<LectureEntity> findAllByLiveOnTrue();
+
 	/** 디스코드 알림 스케줄러용: 승인됐고 종료 알림까지 끝나지 않은 강연 */
 	List<LectureEntity> findAllByApprovalStatusAndEndedNotifiedAtIsNull(ApprovalStatus approvalStatus);
 }
