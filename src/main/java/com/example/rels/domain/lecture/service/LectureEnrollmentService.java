@@ -65,6 +65,9 @@ public class LectureEnrollmentService {
 		}
 
 		UserEntity user = requireUser(userId);
+		if (!user.isStudent()) {
+			throw new ResponseStatusException(HttpStatus.FORBIDDEN, "선생님·졸업생은 연사로만 참여할 수 있어 수강 신청할 수 없습니다.");
+		}
 		if (lecture.isSpeaker(userId)) {
 			throw new ResponseStatusException(HttpStatus.FORBIDDEN, "연사자는 자신의 강연에 수강 신청할 수 없습니다.");
 		}

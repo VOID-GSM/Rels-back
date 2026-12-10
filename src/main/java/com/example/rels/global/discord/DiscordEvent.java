@@ -43,6 +43,8 @@ public record DiscordEvent(
 	) {
 	}
 
+	/** 선생님·졸업생 연사는 학번이 없다. 봇이 "None"을 찍지 않게 학번이 없으면 필드를 빼고 보낸다. */
+	@JsonInclude(JsonInclude.Include.NON_NULL)
 	public record Person(String name, String studentNumber) {
 	}
 
