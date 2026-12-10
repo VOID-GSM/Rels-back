@@ -49,6 +49,12 @@ rels:
     reminder-time: ${DISCORD_REMINDER_TIME:19:00}
   upload:
     dir: ${UPLOAD_DIR:${user.home}/rels-uploads}
+  # 릴스 라이브 미디어 서버(LiveKit). url은 브라우저가 붙는 wss:// 주소. 비어 있으면 라이브를 켤 수 없다.
+  live:
+    url: ${LIVEKIT_URL:}
+    api-url: ${LIVEKIT_API_URL:}
+    api-key: ${LIVEKIT_API_KEY:}
+    api-secret: ${LIVEKIT_API_SECRET:}
 
 app:
   cors:
