@@ -51,6 +51,7 @@ import java.util.Locale;
 		private final LectureMaterialRepository lectureMaterialRepository;
 		private final LectureMaterialStorage materialStorage;
 		private final LectureSurveyService surveyService;
+		private final LectureLiveService lectureLiveService;
 	
 		public LectureService(LectureRepository lectureRepository,
 							  LectureEnrollmentRepository lectureEnrollmentRepository,
@@ -61,7 +62,8 @@ import java.util.Locale;
 							  LectureDiscordEvents discordEvents,
 						  LectureMaterialRepository lectureMaterialRepository,
 						  LectureMaterialStorage materialStorage,
-						  LectureSurveyService surveyService) {
+						  LectureSurveyService surveyService,
+						  LectureLiveService lectureLiveService) {
 			this.lectureRepository = lectureRepository;
 			this.lectureEnrollmentRepository = lectureEnrollmentRepository;
 			this.userRepository = userRepository;
@@ -72,6 +74,7 @@ import java.util.Locale;
 			this.lectureMaterialRepository = lectureMaterialRepository;
 			this.materialStorage = materialStorage;
 			this.surveyService = surveyService;
+			this.lectureLiveService = lectureLiveService;
 		}
 	
 		@Transactional
@@ -245,6 +248,7 @@ import java.util.Locale;
 	
 			lectureEnrollmentRepository.deleteByLectureId(lectureId);
 			// 사전질문·자료 행은 DB의 ON DELETE CASCADE로 지워진다. 자료 파일은 커밋 뒤에 지운다.
+			lectureLiveService.closeRoomIfLive(lecture);
 			lectureRepository.delete(lecture);
 			materialStorage.deleteAllAfterCommit(lectureId);
 		}

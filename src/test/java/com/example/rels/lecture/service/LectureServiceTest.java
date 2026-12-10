@@ -16,6 +16,7 @@ import com.example.rels.domain.lecture.repository.LectureRepository;
 import com.example.rels.domain.lecture.service.LectureAccessValidator;
 import com.example.rels.domain.lecture.service.LectureDiscordEvents;
 import com.example.rels.domain.lecture.service.LectureLifecycleHandler;
+import com.example.rels.domain.lecture.service.LectureLiveService;
 import com.example.rels.domain.lecture.service.LectureMaterialStorage;
 import com.example.rels.domain.lecture.service.LectureService;
 import com.example.rels.domain.lecture.service.LectureSurveyService;
@@ -78,6 +79,9 @@ class LectureServiceTest {
 	@Mock
 	private LectureSurveyService surveyService;
 
+	@Mock
+	private LectureLiveService lectureLiveService;
+
 	private LectureLifecycleHandler lifecycleHandler;
 
 	private LectureService lectureService;
@@ -95,7 +99,8 @@ class LectureServiceTest {
 				discordEvents,
 				lectureMaterialRepository,
 				materialStorage,
-				surveyService
+				surveyService,
+				lectureLiveService
 		);
 	}
 
@@ -371,6 +376,7 @@ class LectureServiceTest {
 
 		verify(lectureEnrollmentRepository).deleteByLectureId(1L);
 		verify(lectureRepository).delete(lecture);
+		verify(lectureLiveService).closeRoomIfLive(lecture);
 	}
 
 	@Test

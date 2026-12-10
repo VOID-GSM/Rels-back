@@ -32,8 +32,11 @@ public class LectureLiveService {
 
 	static final int OPEN_BEFORE_MINUTES = 10;
 	static final int ENDING_SOON_MINUTES = 10;
-	/** 토큰은 종료 시각보다 조금 더 살려 둔다. 자동 종료 때 방을 닫아 내보내므로 늦게까지 남지는 않는다. */
-	private static final int TOKEN_GRACE_MINUTES = 5;
+	/**
+	 * 토큰은 방에 들어갈 때만 확인되므로 짧게 준다. 접속 중에는 LiveKit이 연결을 알아서 이어 가고,
+	 * 나갔다 다시 들어올 때는 토큰을 새로 받아야 해서 그때 라이브 상태와 수강 확정 여부를 다시 확인한다.
+	 */
+	private static final int TOKEN_VALID_MINUTES = 10;
 
 	private final LectureAccessValidator accessValidator;
 	private final LectureRepository lectureRepository;
@@ -115,7 +118,7 @@ public class LectureLiveService {
 		UserEntity user = userRepository.findById(userId)
 				.orElseThrow(() -> new ResponseStatusException(HttpStatus.UNAUTHORIZED, "사용자를 찾을 수 없습니다."));
 
-		LocalDateTime expiresAt = lecture.getLectureEndDateTime().plusMinutes(TOKEN_GRACE_MINUTES);
+		LocalDateTime expiresAt = earlier(now.plusMinutes(TOKEN_VALID_MINUTES), lecture.getLectureEndDateTime());
 		String room = roomName(lectureId);
 		String token = liveKitClient.createJoinToken(room, String.valueOf(userId), displayName(user), speaker,
 				SchoolTime.toInstant(expiresAt));
@@ -136,6 +139,13 @@ public class LectureLiveService {
 			}
 		}
 		return ended;
+	}
+
+	/** 강연을 지울 때 라이브가 켜져 있으면 커밋 뒤에 방을 닫아 보던 사람을 내보낸다. */
+	public void closeRoomIfLive(LectureEntity lecture) {
+		if (lecture.isLiveOn()) {
+			closeRoomAfterCommit(lecture.getId());
+		}
 	}
 
 	static String roomName(Long lectureId) {
@@ -160,6 +170,10 @@ public class LectureLiveService {
 	private boolean isLive(LectureEntity lecture, LocalDateTime now) {
 		LocalDateTime end = lecture.getLectureEndDateTime();
 		return lecture.isLiveOn() && end != null && now.isBefore(end);
+	}
+
+	private static LocalDateTime earlier(LocalDateTime a, LocalDateTime b) {
+		return a.isBefore(b) ? a : b;
 	}
 
 	private boolean isEnrolled(Long lectureId, Long userId) {

@@ -193,6 +193,31 @@ class LectureLiveServiceTest {
 		assertFalse(response.canPublish());
 		assertEquals("token", response.token());
 		assertEquals("wss://live.example.com", response.url());
+		// 토큰은 10분만 유효하다(강연 종료가 그보다 늦으므로).
+		assertFalse(response.expiresAt().isAfter(LocalDateTime.now(SCHOOL_ZONE).plusMinutes(10)));
+	}
+
+	@Test
+	@DisplayName("강연 종료가 10분 안이면 토큰은 종료 시각까지만 유효하다.")
+	void tokenExpiresAtLectureEnd() {
+		LectureEntity lecture = lectureStartingIn(-55);
+		lecture.startLive(LiveMode.CAM, LocalDateTime.now(SCHOOL_ZONE));
+		when(userRepository.findById(1L)).thenReturn(Optional.of(speaker));
+		when(liveKitClient.createJoinToken(anyString(), anyString(), anyString(), eq(true), any())).thenReturn("token");
+
+		assertEquals(lecture.getLectureEndDateTime(), service.issueToken(10L, 1L, Role.USER).expiresAt());
+	}
+
+	@Test
+	@DisplayName("라이브 중인 강연을 지우면 방을 닫는다.")
+	void closeRoomIfLive() {
+		LectureEntity lecture = lectureStartingIn(-5);
+		service.closeRoomIfLive(lecture);
+		verify(liveKitClient, never()).closeRoom(anyString());
+
+		lecture.startLive(LiveMode.CAM, LocalDateTime.now(SCHOOL_ZONE));
+		service.closeRoomIfLive(lecture);
+		verify(liveKitClient).closeRoom("lecture-10");
 	}
 
 	@Test

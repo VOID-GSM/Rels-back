@@ -47,4 +47,10 @@ class LiveKitClientTest {
 		assertFalse(new LiveKitClient("", "", "", "").isConfigured());
 		assertTrue(new LiveKitClient("wss://live.example.com", "", "api-key", SECRET).isConfigured());
 	}
+
+	@Test
+	@DisplayName("시크릿이 32바이트보다 짧으면 서버를 멈추지 않고 설정 안 됨으로 본다.")
+	void shortSecretIsNotConfigured() {
+		assertFalse(new LiveKitClient("wss://live.example.com", "", "api-key", "too-short").isConfigured());
+	}
 }

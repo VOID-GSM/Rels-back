@@ -20,6 +20,7 @@ import org.springframework.web.client.RestClientException;
 
 import io.jsonwebtoken.Jwts;
 import io.jsonwebtoken.security.Keys;
+import io.jsonwebtoken.security.WeakKeyException;
 
 /**
  * 라이브 미디어 서버(LiveKit)와 통신한다. LiveKit Cloud든 직접 설치한 서버든 주소와 키만 바꾸면 된다.
@@ -44,7 +45,7 @@ public class LiveKitClient {
 		// 서버끼리 부르는 주소. 비우면 브라우저용 주소(wss://)를 https://로 바꿔 쓴다.
 		this.apiUrl = !apiUrl.isBlank() ? apiUrl : url.replaceFirst("^ws", "http");
 		this.apiKey = apiKey;
-		this.secretKey = apiSecret.isBlank() ? null : Keys.hmacShaKeyFor(apiSecret.getBytes(StandardCharsets.UTF_8));
+		this.secretKey = toSecretKey(apiSecret);
 		SimpleClientHttpRequestFactory requestFactory = new SimpleClientHttpRequestFactory();
 		requestFactory.setConnectTimeout(Duration.ofSeconds(3));
 		requestFactory.setReadTimeout(Duration.ofSeconds(5));
@@ -89,6 +90,19 @@ public class LiveKitClient {
 		} catch (RestClientException e) {
 			// 아무도 없어 방이 이미 사라진 경우도 여기로 온다.
 			log.info("LiveKit 방 닫기 실패(이미 닫혔을 수 있음): room={}, reason={}", room, e.getMessage());
+		}
+	}
+
+	/** 시크릿이 너무 짧으면 서버 전체가 뜨지 못하지 않도록, 라이브만 꺼진 것으로 두고 기록을 남긴다. */
+	private static SecretKey toSecretKey(String apiSecret) {
+		if (apiSecret.isBlank()) {
+			return null;
+		}
+		try {
+			return Keys.hmacShaKeyFor(apiSecret.getBytes(StandardCharsets.UTF_8));
+		} catch (WeakKeyException e) {
+			log.error("LIVEKIT_API_SECRET이 너무 짧습니다(32바이트 이상 필요). 라이브를 사용할 수 없습니다.");
+			return null;
 		}
 	}
 
