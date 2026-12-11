@@ -109,6 +109,18 @@ public class LectureEntity {
 	@Column(name = "pre_question_enabled")
 	private Boolean preQuestionEnabled;
 
+	/** 릴스 라이브가 켜져 있는지. 컬럼 추가 전 강연은 null이라 꺼진 것으로 본다. */
+	@Column(name = "live_on")
+	private Boolean liveOn;
+
+	@Enumerated(EnumType.STRING)
+	@Column(name = "live_mode", length = 20)
+	private LiveMode liveMode;
+
+	/** 가장 최근에 라이브를 켠 시각. */
+	@Column(name = "live_started_at")
+	private LocalDateTime liveStartedAt;
+
 	/* 디스코드 알림을 보낸(또는 보내지 않고 넘긴) 시각. 한 번만 보내기 위해 남긴다. */
 	@Column(name = "open_notified_at")
 	private LocalDateTime openNotifiedAt;
@@ -277,6 +289,31 @@ public class LectureEntity {
 
 	public void updatePreQuestionEnabled(boolean preQuestionEnabled) {
 		this.preQuestionEnabled = preQuestionEnabled;
+	}
+
+	public boolean isLiveOn() {
+		return Boolean.TRUE.equals(liveOn);
+	}
+
+	public LiveMode getLiveMode() {
+		return liveMode;
+	}
+
+	public LocalDateTime getLiveStartedAt() {
+		return liveStartedAt;
+	}
+
+	/** 라이브를 켠다. 이미 켜져 있으면 모드만 바꾸고 켠 시각은 그대로 둔다. */
+	public void startLive(LiveMode mode, LocalDateTime now) {
+		if (!isLiveOn()) {
+			this.liveStartedAt = now;
+		}
+		this.liveOn = true;
+		this.liveMode = mode;
+	}
+
+	public void endLive() {
+		this.liveOn = false;
 	}
 
 	public LocalDateTime getLectureStartDateTime() {
