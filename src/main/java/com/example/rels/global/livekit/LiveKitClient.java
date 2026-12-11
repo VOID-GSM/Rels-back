@@ -41,9 +41,10 @@ public class LiveKitClient {
 						 @Value("${rels.live.api-url:}") String apiUrl,
 						 @Value("${rels.live.api-key:}") String apiKey,
 						 @Value("${rels.live.api-secret:}") String apiSecret) {
-		this.url = url;
+		// 끝에 /가 붙어 있으면 //twirp/...가 되어 방 닫기가 실패하므로 지운다.
+		this.url = stripTrailingSlash(url);
 		// 서버끼리 부르는 주소. 비우면 브라우저용 주소(wss://)를 https://로 바꿔 쓴다.
-		this.apiUrl = !apiUrl.isBlank() ? apiUrl : url.replaceFirst("^ws", "http");
+		this.apiUrl = !apiUrl.isBlank() ? stripTrailingSlash(apiUrl) : this.url.replaceFirst("^ws", "http");
 		this.apiKey = apiKey;
 		this.secretKey = toSecretKey(apiSecret);
 		SimpleClientHttpRequestFactory requestFactory = new SimpleClientHttpRequestFactory();
@@ -91,6 +92,10 @@ public class LiveKitClient {
 			// 아무도 없어 방이 이미 사라진 경우도 여기로 온다.
 			log.info("LiveKit 방 닫기 실패(이미 닫혔을 수 있음): room={}, reason={}", room, e.getMessage());
 		}
+	}
+
+	private static String stripTrailingSlash(String value) {
+		return value.trim().replaceAll("/+$", "");
 	}
 
 	/** 시크릿이 너무 짧으면 서버 전체가 뜨지 못하지 않도록, 라이브만 꺼진 것으로 두고 기록을 남긴다. */

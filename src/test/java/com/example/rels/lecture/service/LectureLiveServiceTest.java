@@ -278,6 +278,40 @@ class LectureLiveServiceTest {
 	}
 
 	@Test
+	@DisplayName("라이브 중에 일정을 뒤로 미루면 바로 꺼진 것으로 보고 토큰도 주지 않는다.")
+	void rescheduledLiveIsOff() {
+		LectureEntity lecture = lectureStartingIn(-5);
+		lecture.startLive(LiveMode.CAM, LocalDateTime.now(SCHOOL_ZONE));
+		LocalDateTime nextWeek = LocalDateTime.now(SCHOOL_ZONE).plusDays(7);
+		lecture.updateAllDetails("title", "description", null, 20, "장소",
+				nextWeek.toLocalDate(), nextWeek.toLocalTime(), nextWeek.minusDays(1));
+
+		assertFalse(service.getStatus(10L, 2L, Role.USER).live());
+		var exception = assertThrows(ResponseStatusException.class, () -> service.issueToken(10L, 1L, Role.USER));
+		assertEquals(HttpStatus.CONFLICT, exception.getStatusCode());
+
+		when(lectureRepository.findAllByLiveOnTrue()).thenReturn(List.of(lecture));
+		assertEquals(1, service.endExpiredLives());
+		assertFalse(lecture.isLiveOn());
+	}
+
+	@Test
+	@DisplayName("라이브 중에 승인이 취소(승인 대기로 되돌림)되면 토큰을 주지 않고 스케줄러가 끈다.")
+	void unapprovedLiveIsOff() {
+		LectureEntity lecture = lectureStartingIn(-5);
+		lecture.startLive(LiveMode.CAM, LocalDateTime.now(SCHOOL_ZONE));
+		lecture.updateApprovalStatus(ApprovalStatus.PENDING, null);
+
+		var exception = assertThrows(ResponseStatusException.class, () -> service.issueToken(10L, 1L, Role.ADMIN));
+		assertEquals(HttpStatus.CONFLICT, exception.getStatusCode());
+
+		when(lectureRepository.findAllByLiveOnTrue()).thenReturn(List.of(lecture));
+		assertEquals(1, service.endExpiredLives());
+		assertFalse(lecture.isLiveOn());
+		verify(liveKitClient).closeRoom("lecture-10");
+	}
+
+	@Test
 	@DisplayName("스케줄러는 종료 시각이 지난 라이브만 끄고 방을 닫는다.")
 	void endExpiredLives() {
 		LectureEntity expired = lectureStartingIn(-70);
@@ -285,6 +319,7 @@ class LectureLiveServiceTest {
 		LectureEntity running = TestEntityFactory.createLecture("running", "description", speaker, "장소",
 				LocalDateTime.now(SCHOOL_ZONE).toLocalDate(), LocalDateTime.now(SCHOOL_ZONE).minusMinutes(5).toLocalTime(),
 				LocalDateTime.now(SCHOOL_ZONE).minusDays(1), 20, 11L);
+		running.updateApprovalStatus(ApprovalStatus.APPROVED, null);
 		running.startLive(LiveMode.CAM, LocalDateTime.now(SCHOOL_ZONE));
 		when(lectureRepository.findAllByLiveOnTrue()).thenReturn(List.of(expired, running));
 

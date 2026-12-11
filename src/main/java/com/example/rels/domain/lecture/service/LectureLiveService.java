@@ -125,14 +125,16 @@ public class LectureLiveService {
 		return new LiveTokenResponse(liveKitClient.getUrl(), token, room, speaker, expiresAt);
 	}
 
-	/** 종료 시각이 지난 라이브를 끈다. 스케줄러가 부른다. */
+	/**
+	 * 켜져 있으면 안 되는 라이브를 끈다. 스케줄러가 부른다.
+	 * 종료 시각이 지났을 때뿐 아니라, 라이브 중에 일정이 바뀌어 켤 수 있는 시간을 벗어났거나 승인이 취소된 경우도 끈다.
+	 */
 	@Transactional
 	public int endExpiredLives() {
 		LocalDateTime now = SchoolTime.now();
 		int ended = 0;
 		for (LectureEntity lecture : lectureRepository.findAllByLiveOnTrue()) {
-			LocalDateTime end = lecture.getLectureEndDateTime();
-			if (end == null || !now.isBefore(end)) {
+			if (!isLive(lecture, now)) {
 				lecture.endLive();
 				closeRoomAfterCommit(lecture.getId());
 				ended++;
@@ -166,10 +168,22 @@ public class LectureLiveService {
 				endingSoon);
 	}
 
-	/** 스케줄러가 아직 못 끈 사이에도 종료 시각이 지났으면 꺼진 것으로 본다. */
+	/**
+	 * 켜져 있고, 승인된 강연이고, 지금이 켤 수 있는 시간(시작 10분 전 ~ 종료) 안일 때만 라이브로 본다.
+	 * 라이브 중에 일정이 바뀌거나 승인이 취소되면 스케줄러가 끄기 전에도 바로 꺼진 것으로 보고 토큰도 주지 않는다.
+	 */
 	private boolean isLive(LectureEntity lecture, LocalDateTime now) {
+		return lecture.isLiveOn()
+				&& lecture.getApprovalStatus() == ApprovalStatus.APPROVED
+				&& isWithinLiveWindow(lecture, now);
+	}
+
+	private boolean isWithinLiveWindow(LectureEntity lecture, LocalDateTime now) {
+		LocalDateTime start = lecture.getLectureStartDateTime();
 		LocalDateTime end = lecture.getLectureEndDateTime();
-		return lecture.isLiveOn() && end != null && now.isBefore(end);
+		return start != null && end != null
+				&& !now.isBefore(start.minusMinutes(OPEN_BEFORE_MINUTES))
+				&& now.isBefore(end);
 	}
 
 	private static LocalDateTime earlier(LocalDateTime a, LocalDateTime b) {
