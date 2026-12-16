@@ -18,6 +18,7 @@ import com.example.rels.domain.lecture.entity.LectureEnrollmentEntity;
 import com.example.rels.domain.lecture.entity.LectureEntity;
 import com.example.rels.domain.lecture.entity.LectureStatus;
 import com.example.rels.domain.lecture.repository.LectureEnrollmentRepository;
+import com.example.rels.domain.lecture.repository.LectureLiveApplicationRepository;
 import com.example.rels.domain.user.entity.Role;
 import com.example.rels.domain.user.entity.UserEntity;
 import com.example.rels.domain.user.repository.UserRepository;
@@ -30,17 +31,20 @@ public class LectureEnrollmentService {
 	private final LectureTimeValidator timeValidator;
 	private final LectureLifecycleHandler lifecycleHandler;
 	private final LectureAccessValidator accessValidator;
+	private final LectureLiveApplicationRepository liveApplicationRepository;
 
 	public LectureEnrollmentService(LectureEnrollmentRepository lectureEnrollmentRepository,
 									UserRepository userRepository,
 									LectureTimeValidator timeValidator,
 									LectureLifecycleHandler lifecycleHandler,
-									LectureAccessValidator accessValidator) {
+									LectureAccessValidator accessValidator,
+									LectureLiveApplicationRepository liveApplicationRepository) {
 		this.lectureEnrollmentRepository = lectureEnrollmentRepository;
 		this.userRepository = userRepository;
 		this.timeValidator = timeValidator;
 		this.lifecycleHandler = lifecycleHandler;
 		this.accessValidator = accessValidator;
+		this.liveApplicationRepository = liveApplicationRepository;
 	}
 
 	@Transactional
@@ -82,6 +86,8 @@ public class LectureEnrollmentService {
 
 		boolean isFull = isAfterApplicationDeadline || isCapacityFull(lecture, user, enrolledCount);
 		EnrollmentStatus status = isFull ? EnrollmentStatus.WAITING : EnrollmentStatus.ENROLLED;
+		// 라이브로만 신청했던 사람이 좌석을 신청하면 좌석 쪽으로 옮긴다. 대기가 되면 라이브도 볼 수 없다.
+		liveApplicationRepository.deleteByLectureIdAndUserId(lectureId, userId);
 		LectureEnrollmentEntity savedEnrollment = lectureEnrollmentRepository.save(new LectureEnrollmentEntity(lecture, user, status));
 
 		if (status == EnrollmentStatus.ENROLLED) {
