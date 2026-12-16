@@ -38,7 +38,10 @@ public record LectureDetailResponse(
 		List<String> tags,
 		boolean preQuestionEnabled,
 		List<LectureMaterialResponse> materials,
-		List<SurveyQuestionResponse> surveyQuestions
+		List<SurveyQuestionResponse> surveyQuestions,
+		String liveMode,
+		long liveApplicantCount,
+		boolean myLiveApplied
 ) {
 }
 
