@@ -1,7 +1,6 @@
 package com.example.rels.domain.lecture.service;
 
 import java.time.LocalDateTime;
-import java.util.HashSet;
 import java.util.List;
 import java.util.Set;
 
@@ -12,10 +11,8 @@ import org.springframework.web.server.ResponseStatusException;
 
 import com.example.rels.domain.lecture.dto.request.PreQuestionRequest;
 import com.example.rels.domain.lecture.dto.response.PreQuestionResponse;
-import com.example.rels.domain.lecture.entity.EnrollmentStatus;
 import com.example.rels.domain.lecture.entity.LectureEntity;
 import com.example.rels.domain.lecture.entity.LecturePreQuestionEntity;
-import com.example.rels.domain.lecture.repository.LectureEnrollmentRepository;
 import com.example.rels.domain.lecture.repository.LecturePreQuestionRepository;
 import com.example.rels.domain.user.entity.Role;
 import com.example.rels.domain.user.entity.UserEntity;
@@ -29,16 +26,16 @@ import com.example.rels.domain.user.repository.UserRepository;
 public class LecturePreQuestionService {
 
 	private final LecturePreQuestionRepository preQuestionRepository;
-	private final LectureEnrollmentRepository lectureEnrollmentRepository;
+	private final LectureAudience audience;
 	private final UserRepository userRepository;
 	private final LectureAccessValidator accessValidator;
 
 	public LecturePreQuestionService(LecturePreQuestionRepository preQuestionRepository,
-									 LectureEnrollmentRepository lectureEnrollmentRepository,
+									 LectureAudience audience,
 									 UserRepository userRepository,
 									 LectureAccessValidator accessValidator) {
 		this.preQuestionRepository = preQuestionRepository;
-		this.lectureEnrollmentRepository = lectureEnrollmentRepository;
+		this.audience = audience;
 		this.userRepository = userRepository;
 		this.accessValidator = accessValidator;
 	}
@@ -67,10 +64,9 @@ public class LecturePreQuestionService {
 		if (role != Role.ADMIN && !lecture.isSpeaker(userId)) {
 			throw new ResponseStatusException(HttpStatus.FORBIDDEN, "연사 또는 학생회만 사전질문을 볼 수 있습니다.");
 		}
-		Set<Long> enrolledUserIds = new HashSet<>(
-				lectureEnrollmentRepository.findUserIdsByLectureIdAndStatus(lectureId, EnrollmentStatus.ENROLLED));
+		Set<Long> memberIds = audience.memberIds(lectureId);
 		return preQuestionRepository.findAllByLectureIdOrderByCreatedAtAscIdAsc(lectureId).stream()
-				.filter(preQuestion -> enrolledUserIds.contains(preQuestion.getAuthor().getId()))
+				.filter(preQuestion -> memberIds.contains(preQuestion.getAuthor().getId()))
 				.map(PreQuestionResponse::from)
 				.toList();
 	}
@@ -120,11 +116,8 @@ public class LecturePreQuestionService {
 	}
 
 	private void validateEnrolled(Long lectureId, Long userId) {
-		boolean enrolled = lectureEnrollmentRepository.findByLectureIdAndUserId(lectureId, userId)
-				.map(enrollment -> enrollment.getStatus() == EnrollmentStatus.ENROLLED)
-				.orElse(false);
-		if (!enrolled) {
-			throw new ResponseStatusException(HttpStatus.FORBIDDEN, "수강 신청이 확정된 학생만 사전질문을 작성·수정할 수 있습니다.");
+		if (!audience.isMember(lectureId, userId)) {
+			throw new ResponseStatusException(HttpStatus.FORBIDDEN, "좌석이 확정됐거나 라이브를 신청한 사람만 사전질문을 작성·수정할 수 있습니다.");
 		}
 	}
 

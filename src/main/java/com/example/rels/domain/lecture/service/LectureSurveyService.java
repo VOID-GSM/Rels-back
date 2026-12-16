@@ -21,12 +21,10 @@ import com.example.rels.domain.lecture.dto.request.SurveyQuestionRequest;
 import com.example.rels.domain.lecture.dto.response.SurveyAnswerResponse;
 import com.example.rels.domain.lecture.dto.response.SurveyQuestionResponse;
 import com.example.rels.domain.lecture.dto.response.SurveyRespondentResponse;
-import com.example.rels.domain.lecture.entity.EnrollmentStatus;
 import com.example.rels.domain.lecture.entity.LectureEntity;
 import com.example.rels.domain.lecture.entity.LectureSurveyAnswerEntity;
 import com.example.rels.domain.lecture.entity.LectureSurveyQuestionEntity;
 import com.example.rels.domain.lecture.entity.SurveyQuestionType;
-import com.example.rels.domain.lecture.repository.LectureEnrollmentRepository;
 import com.example.rels.domain.lecture.repository.LectureSurveyAnswerRepository;
 import com.example.rels.domain.lecture.repository.LectureSurveyQuestionRepository;
 import com.example.rels.domain.user.entity.Role;
@@ -45,18 +43,18 @@ public class LectureSurveyService {
 
 	private final LectureSurveyQuestionRepository questionRepository;
 	private final LectureSurveyAnswerRepository answerRepository;
-	private final LectureEnrollmentRepository lectureEnrollmentRepository;
+	private final LectureAudience audience;
 	private final UserRepository userRepository;
 	private final LectureAccessValidator accessValidator;
 
 	public LectureSurveyService(LectureSurveyQuestionRepository questionRepository,
 								LectureSurveyAnswerRepository answerRepository,
-								LectureEnrollmentRepository lectureEnrollmentRepository,
+								LectureAudience audience,
 								UserRepository userRepository,
 								LectureAccessValidator accessValidator) {
 		this.questionRepository = questionRepository;
 		this.answerRepository = answerRepository;
-		this.lectureEnrollmentRepository = lectureEnrollmentRepository;
+		this.audience = audience;
 		this.userRepository = userRepository;
 		this.accessValidator = accessValidator;
 	}
@@ -133,11 +131,8 @@ public class LectureSurveyService {
 		LectureEntity lecture = accessValidator.requireLecture(lectureId);
 		validateNotStarted(lecture);
 		// 같은 학생이 동시에 두 번 내면 지우고 다시 넣는 사이에 유니크 제약이 깨지므로, 신청 행을 잠가 차례로 처리한다.
-		boolean enrolled = lectureEnrollmentRepository.findByLectureIdAndUserIdForUpdate(lectureId, userId)
-				.map(enrollment -> enrollment.getStatus() == EnrollmentStatus.ENROLLED)
-				.orElse(false);
-		if (!enrolled) {
-			throw new ResponseStatusException(HttpStatus.FORBIDDEN, "수강 신청이 확정된 학생만 답변할 수 있습니다.");
+		if (!audience.lockMembership(lectureId, userId)) {
+			throw new ResponseStatusException(HttpStatus.FORBIDDEN, "좌석이 확정됐거나 라이브를 신청한 사람만 답변할 수 있습니다.");
 		}
 		Map<Long, LectureSurveyQuestionEntity> questions = questionRepository
 				.findAllByLectureIdOrderBySortOrderAscIdAsc(lectureId).stream()
@@ -183,13 +178,12 @@ public class LectureSurveyService {
 			throw new ResponseStatusException(HttpStatus.FORBIDDEN, "연사 또는 학생회만 답변을 볼 수 있습니다.");
 		}
 		// 답변은 한 번에 통째로 바꾸므로 한 사람의 답은 같은 시각에 저장된다. 그 시각을 제출 시각으로 쓴다.
-		Set<Long> enrolledUserIds = new HashSet<>(
-				lectureEnrollmentRepository.findUserIdsByLectureIdAndStatus(lectureId, EnrollmentStatus.ENROLLED));
+		Set<Long> memberIds = audience.memberIds(lectureId);
 		Map<Long, LectureSurveyAnswerEntity> firstAnswerByUser = new LinkedHashMap<>();
 		Map<Long, List<SurveyAnswerResponse>> answersByUser = new LinkedHashMap<>();
 		for (LectureSurveyAnswerEntity answer : answerRepository.findAllByLectureId(lectureId)) {
 			Long answerUserId = answer.getUser().getId();
-			if (!enrolledUserIds.contains(answerUserId)) {
+			if (!memberIds.contains(answerUserId)) {
 				continue;
 			}
 			firstAnswerByUser.putIfAbsent(answerUserId, answer);
