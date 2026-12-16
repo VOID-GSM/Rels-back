@@ -31,7 +31,8 @@ public class LectureLiveApplicationController {
 	public ResponseEntity<Void> apply(
 			@PathVariable Long lectureId,
 			@AuthenticationPrincipal AuthenticatedUser currentUser) {
-		liveApplicationService.apply(lectureId, requireUser(currentUser).userId());
+		AuthenticatedUser user = requireUser(currentUser);
+		liveApplicationService.apply(lectureId, user.userId(), user.role());
 		return ResponseEntity.status(HttpStatus.CREATED).build();
 	}
 

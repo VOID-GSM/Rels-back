@@ -86,8 +86,11 @@ public class LectureEnrollmentService {
 
 		boolean isFull = isAfterApplicationDeadline || isCapacityFull(lecture, user, enrolledCount);
 		EnrollmentStatus status = isFull ? EnrollmentStatus.WAITING : EnrollmentStatus.ENROLLED;
-		// 라이브로만 신청했던 사람이 좌석을 신청하면 좌석 쪽으로 옮긴다. 대기가 되면 라이브도 볼 수 없다.
-		liveApplicationRepository.deleteByLectureIdAndUserId(lectureId, userId);
+		// 라이브로만 신청했던 사람이 좌석이 확정되면 라이브 신청은 필요 없어 지운다.
+		// 대기가 되면 라이브 신청을 남겨 둬서 계속 볼 수 있고, 나중에 확정될 때 지운다(LectureLifecycleHandler.promote).
+		if (status == EnrollmentStatus.ENROLLED) {
+			liveApplicationRepository.deleteByLectureIdAndUserId(lectureId, userId);
+		}
 		LectureEnrollmentEntity savedEnrollment = lectureEnrollmentRepository.save(new LectureEnrollmentEntity(lecture, user, status));
 
 		if (status == EnrollmentStatus.ENROLLED) {
@@ -216,7 +219,7 @@ public class LectureEnrollmentService {
 		long enrolledCount = lectureEnrollmentRepository.countByLectureIdAndStatus(lectureId, EnrollmentStatus.ENROLLED);
 		long waitingCount = lectureEnrollmentRepository.countByLectureIdAndStatus(lectureId, EnrollmentStatus.WAITING);
 
-		enrollment.promoteToEnrolled();
+		lifecycleHandler.promote(enrollment);
 
 		lifecycleHandler.refreshLectureLifecycle(lecture, SchoolTime.now(), enrolledCount + 1);
 

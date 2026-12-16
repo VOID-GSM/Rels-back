@@ -92,7 +92,7 @@ class LectureServiceTest {
 
 	@BeforeEach
 	void setUp() {
-		lifecycleHandler = new LectureLifecycleHandler(lectureEnrollmentRepository);
+		lifecycleHandler = new LectureLifecycleHandler(lectureEnrollmentRepository, liveApplicationRepository);
 		lectureService = new LectureService(
 				lectureRepository,
 				lectureEnrollmentRepository,

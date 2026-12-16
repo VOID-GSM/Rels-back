@@ -24,8 +24,8 @@ import com.example.rels.domain.user.repository.UserRepository;
 
 /**
  * 라이브 시청 신청. 좌석과 별개로 인원 제한 없이 받는다.
- * 좌석이 확정된 학생은 이미 볼 수 있어서 신청하지 않고, 좌석 대기 중인 학생은 신청할 수 없다.
- * 라이브 신청자가 좌석 신청을 하면 좌석 쪽으로 옮겨진다(LectureEnrollmentService.enroll).
+ * 좌석이 확정된 학생, 연사, 학생회는 신청 없이 볼 수 있어서 신청하지 않고, 좌석 대기 중인 학생은 새로 신청할 수 없다.
+ * 라이브 신청자가 좌석 신청을 해서 확정되면 라이브 신청은 지워지고, 대기가 되면 남아 있다가 확정될 때 지워진다.
  */
 @Service
 public class LectureLiveApplicationService {
@@ -47,11 +47,11 @@ public class LectureLiveApplicationService {
 
 	/** 강연에 락을 걸어 좌석 신청과 동시에 들어와도 한쪽으로만 처리되게 한다. */
 	@Transactional
-	public void apply(Long lectureId, Long userId) {
+	public void apply(Long lectureId, Long userId, Role role) {
 		LectureEntity lecture = accessValidator.requireLectureForUpdate(lectureId);
 		validateOpen(lecture);
-		if (lecture.isSpeaker(userId)) {
-			throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "연사는 라이브 신청을 할 수 없습니다.");
+		if (lecture.isSpeaker(userId) || role == Role.ADMIN) {
+			throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "연사와 학생회는 라이브 신청 없이 볼 수 있습니다.");
 		}
 		EnrollmentStatus seatStatus = lectureEnrollmentRepository.findByLectureIdAndUserId(lectureId, userId)
 				.map(LectureEnrollmentEntity::getStatus)

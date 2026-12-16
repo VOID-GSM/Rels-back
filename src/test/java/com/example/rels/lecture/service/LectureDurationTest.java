@@ -14,6 +14,7 @@ import org.junit.jupiter.api.Test;
 import com.example.rels.domain.lecture.entity.LectureEntity;
 import com.example.rels.domain.lecture.entity.LectureStatus;
 import com.example.rels.domain.lecture.repository.LectureEnrollmentRepository;
+import com.example.rels.domain.lecture.repository.LectureLiveApplicationRepository;
 import com.example.rels.domain.lecture.service.LectureLifecycleHandler;
 import com.example.rels.domain.user.entity.Role;
 import com.example.rels.domain.user.entity.UserEntity;
@@ -21,7 +22,8 @@ import com.example.rels.domain.user.entity.UserEntity;
 class LectureDurationTest {
 
     private final UserEntity creator = TestEntityFactory.createUser("creator@test.com", "creator", "1000000000", Role.USER, 1L);
-    private final LectureLifecycleHandler lifecycleHandler = new LectureLifecycleHandler(mock(LectureEnrollmentRepository.class));
+    private final LectureLifecycleHandler lifecycleHandler = new LectureLifecycleHandler(mock(LectureEnrollmentRepository.class),
+            mock(LectureLiveApplicationRepository.class));
 
     private LectureEntity lectureAt(LocalDate date, LocalTime time) {
         return TestEntityFactory.createLecture("title", "description", creator, "장소", date, time,

@@ -81,7 +81,7 @@ class LectureLiveApplicationServiceTest {
 		when(lectureEnrollmentRepository.findByLectureIdAndUserId(10L, 2L)).thenReturn(Optional.empty());
 		when(userRepository.findById(2L)).thenReturn(Optional.of(student));
 
-		service.apply(10L, 2L);
+		service.apply(10L, 2L, Role.USER);
 
 		verify(liveApplicationRepository).save(any(LectureLiveApplicationEntity.class));
 	}
@@ -93,7 +93,7 @@ class LectureLiveApplicationServiceTest {
 		when(lectureEnrollmentRepository.findByLectureIdAndUserId(10L, 2L))
 				.thenReturn(Optional.of(TestEntityFactory.createEnrollment(lecture, student, EnrollmentStatus.ENROLLED, 1L)));
 
-		var exception = assertThrows(ResponseStatusException.class, () -> service.apply(10L, 2L));
+		var exception = assertThrows(ResponseStatusException.class, () -> service.apply(10L, 2L, Role.USER));
 		assertEquals(HttpStatus.BAD_REQUEST, exception.getStatusCode());
 	}
 
@@ -104,7 +104,7 @@ class LectureLiveApplicationServiceTest {
 		when(lectureEnrollmentRepository.findByLectureIdAndUserId(10L, 2L))
 				.thenReturn(Optional.of(TestEntityFactory.createEnrollment(lecture, student, EnrollmentStatus.WAITING, 1L)));
 
-		var exception = assertThrows(ResponseStatusException.class, () -> service.apply(10L, 2L));
+		var exception = assertThrows(ResponseStatusException.class, () -> service.apply(10L, 2L, Role.USER));
 		assertEquals(HttpStatus.BAD_REQUEST, exception.getStatusCode());
 		verify(liveApplicationRepository, never()).save(any());
 	}
@@ -116,7 +116,7 @@ class LectureLiveApplicationServiceTest {
 		when(lectureEnrollmentRepository.findByLectureIdAndUserId(10L, 2L)).thenReturn(Optional.empty());
 		when(liveApplicationRepository.existsByLectureIdAndUserId(10L, 2L)).thenReturn(true);
 
-		var exception = assertThrows(ResponseStatusException.class, () -> service.apply(10L, 2L));
+		var exception = assertThrows(ResponseStatusException.class, () -> service.apply(10L, 2L, Role.USER));
 		assertEquals(HttpStatus.CONFLICT, exception.getStatusCode());
 	}
 
@@ -125,11 +125,20 @@ class LectureLiveApplicationServiceTest {
 	void applyRejectsUnapprovedOrEnded() {
 		lecture(60 * 24, false);
 		assertEquals(HttpStatus.BAD_REQUEST,
-				assertThrows(ResponseStatusException.class, () -> service.apply(10L, 2L)).getStatusCode());
+				assertThrows(ResponseStatusException.class, () -> service.apply(10L, 2L, Role.USER)).getStatusCode());
 
 		lecture(-70, true);
 		assertEquals(HttpStatus.BAD_REQUEST,
-				assertThrows(ResponseStatusException.class, () -> service.apply(10L, 2L)).getStatusCode());
+				assertThrows(ResponseStatusException.class, () -> service.apply(10L, 2L, Role.USER)).getStatusCode());
+	}
+
+	@Test
+	@DisplayName("학생회는 신청 없이 볼 수 있어서 라이브 신청을 막는다.")
+	void applyRejectsAdmin() {
+		lecture(60 * 24, true);
+
+		var exception = assertThrows(ResponseStatusException.class, () -> service.apply(10L, 3L, Role.ADMIN));
+		assertEquals(HttpStatus.BAD_REQUEST, exception.getStatusCode());
 	}
 
 	@Test
@@ -137,7 +146,7 @@ class LectureLiveApplicationServiceTest {
 	void applyRejectsSpeaker() {
 		lecture(60 * 24, true);
 
-		var exception = assertThrows(ResponseStatusException.class, () -> service.apply(10L, 1L));
+		var exception = assertThrows(ResponseStatusException.class, () -> service.apply(10L, 1L, Role.USER));
 		assertEquals(HttpStatus.BAD_REQUEST, exception.getStatusCode());
 	}
 

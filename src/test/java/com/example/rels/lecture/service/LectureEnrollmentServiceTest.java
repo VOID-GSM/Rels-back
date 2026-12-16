@@ -65,7 +65,7 @@ class LectureEnrollmentServiceTest {
 
     @BeforeEach
     void setUp() {
-        lifecycleHandler = new LectureLifecycleHandler(lectureEnrollmentRepository);
+        lifecycleHandler = new LectureLifecycleHandler(lectureEnrollmentRepository, liveApplicationRepository);
         LectureAccessValidator accessValidator = new LectureAccessValidator(lectureRepository);
         lectureEnrollmentService = new LectureEnrollmentService(
                 lectureEnrollmentRepository,
@@ -194,6 +194,8 @@ class LectureEnrollmentServiceTest {
 
         assertEquals(EnrollmentStatus.WAITING, saved.getStatus());
         assertEquals("WAITING", response.enrollmentStatus());
+        // 대기가 되면 라이브 신청은 남겨 둔다(계속 라이브를 볼 수 있게).
+        verify(liveApplicationRepository, never()).deleteByLectureIdAndUserId(any(), any());
     }
 
     @Test
@@ -349,6 +351,8 @@ class LectureEnrollmentServiceTest {
         EnrollmentResponse response = lectureEnrollmentService.decideWaitingEnrollment(1L, 2L, Role.ADMIN);
 
         assertEquals(EnrollmentStatus.ENROLLED, waiting.getStatus());
+        // 대기 동안 유지하던 라이브 신청은 확정될 때 지운다.
+        verify(liveApplicationRepository).deleteByLectureIdAndUserId(1L, 2L);
         assertEquals("ENROLLED", response.enrollmentStatus());
         assertEquals(11L, response.enrolledCount());
         assertEquals(0L, response.waitingCount());
