@@ -13,9 +13,8 @@ import com.example.rels.domain.lecture.dto.request.LiveStartRequest;
 import com.example.rels.domain.lecture.dto.response.LiveStatusResponse;
 import com.example.rels.domain.lecture.dto.response.LiveTokenResponse;
 import com.example.rels.domain.lecture.entity.ApprovalStatus;
-import com.example.rels.domain.lecture.entity.EnrollmentStatus;
 import com.example.rels.domain.lecture.entity.LectureEntity;
-import com.example.rels.domain.lecture.repository.LectureEnrollmentRepository;
+import com.example.rels.domain.lecture.entity.LiveMode;
 import com.example.rels.domain.lecture.repository.LectureRepository;
 import com.example.rels.domain.user.entity.Role;
 import com.example.rels.domain.user.entity.UserEntity;
@@ -25,7 +24,7 @@ import com.example.rels.global.livekit.LiveKitClient;
 /**
  * 릴스 라이브 켜기·끄기와 입장 토큰.
  * 연사는 강연 시작 10분 전부터 종료 전까지 자유롭게 켜고 끌 수 있고, 종료 시각이 되면 자동으로 꺼진다.
- * 시청은 수강 확정(ENROLLED) 학생과 학생회만 한다.
+ * 시청은 청중(좌석 확정 학생, 라이브 신청자)과 학생회가 한다.
  */
 @Service
 public class LectureLiveService {
@@ -40,18 +39,18 @@ public class LectureLiveService {
 
 	private final LectureAccessValidator accessValidator;
 	private final LectureRepository lectureRepository;
-	private final LectureEnrollmentRepository lectureEnrollmentRepository;
+	private final LectureAudience audience;
 	private final UserRepository userRepository;
 	private final LiveKitClient liveKitClient;
 
 	public LectureLiveService(LectureAccessValidator accessValidator,
 							  LectureRepository lectureRepository,
-							  LectureEnrollmentRepository lectureEnrollmentRepository,
+							  LectureAudience audience,
 							  UserRepository userRepository,
 							  LiveKitClient liveKitClient) {
 		this.accessValidator = accessValidator;
 		this.lectureRepository = lectureRepository;
-		this.lectureEnrollmentRepository = lectureEnrollmentRepository;
+		this.audience = audience;
 		this.userRepository = userRepository;
 		this.liveKitClient = liveKitClient;
 	}
@@ -63,7 +62,7 @@ public class LectureLiveService {
 		return toStatus(lecture, SchoolTime.now());
 	}
 
-	/** 연사만 켠다. 이미 켜져 있으면 모드만 바꾼다. */
+	/** 연사만 켠다. 이미 켜져 있으면 모드만 바꾼다. 모드를 보내지 않으면 강연 개설 때 정한 송출 방식으로 켠다. */
 	@Transactional
 	public LiveStatusResponse start(Long lectureId, Long userId, LiveStartRequest request) {
 		LectureEntity lecture = accessValidator.requireLectureForUpdate(lectureId);
@@ -85,7 +84,8 @@ public class LectureLiveService {
 		if (!now.isBefore(end)) {
 			throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "강연이 끝나 라이브를 켤 수 없습니다.");
 		}
-		lecture.startLive(request.mode(), now);
+		LiveMode mode = request != null && request.mode() != null ? request.mode() : lecture.getLiveModeSetting();
+		lecture.startLive(mode, now);
 		return toStatus(lecture, now);
 	}
 
@@ -103,7 +103,7 @@ public class LectureLiveService {
 		return toStatus(lecture, SchoolTime.now());
 	}
 
-	/** 라이브가 켜져 있을 때만 준다. 연사는 송출, 수강 확정 학생과 학생회는 시청만 한다. */
+	/** 라이브가 켜져 있을 때만 준다. 연사는 송출, 청중(좌석 확정·라이브 신청)과 학생회는 시청만 한다. */
 	@Transactional(readOnly = true)
 	public LiveTokenResponse issueToken(Long lectureId, Long userId, Role role) {
 		LectureEntity lecture = accessValidator.requireLecture(lectureId);
@@ -112,8 +112,8 @@ public class LectureLiveService {
 			throw new ResponseStatusException(HttpStatus.CONFLICT, "라이브가 꺼져 있습니다.");
 		}
 		boolean speaker = lecture.isSpeaker(userId);
-		if (!speaker && role != Role.ADMIN && !isEnrolled(lectureId, userId)) {
-			throw new ResponseStatusException(HttpStatus.FORBIDDEN, "수강 신청이 확정된 학생만 라이브를 볼 수 있습니다.");
+		if (!speaker && role != Role.ADMIN && !audience.isMember(lectureId, userId)) {
+			throw new ResponseStatusException(HttpStatus.FORBIDDEN, "좌석이 확정됐거나 라이브를 신청한 사람만 라이브를 볼 수 있습니다.");
 		}
 		UserEntity user = userRepository.findById(userId)
 				.orElseThrow(() -> new ResponseStatusException(HttpStatus.UNAUTHORIZED, "사용자를 찾을 수 없습니다."));
@@ -188,12 +188,6 @@ public class LectureLiveService {
 
 	private static LocalDateTime earlier(LocalDateTime a, LocalDateTime b) {
 		return a.isBefore(b) ? a : b;
-	}
-
-	private boolean isEnrolled(Long lectureId, Long userId) {
-		return lectureEnrollmentRepository.findByLectureIdAndUserId(lectureId, userId)
-				.map(enrollment -> enrollment.getStatus() == EnrollmentStatus.ENROLLED)
-				.orElse(false);
 	}
 
 	private String displayName(UserEntity user) {

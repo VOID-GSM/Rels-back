@@ -4,6 +4,7 @@ import java.util.List;
 
 public record MyLecturesResponse(
         List<MyEnrolledLectureResponse> enrolledLectures,
-        List<MyCreatedLectureResponse> createdLectures
+        List<MyCreatedLectureResponse> createdLectures,
+        List<MyEnrolledLectureResponse> liveAppliedLectures
 ) {
 }

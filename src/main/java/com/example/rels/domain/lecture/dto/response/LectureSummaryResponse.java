@@ -33,6 +33,7 @@ public record LectureSummaryResponse(
 		int durationMinutes,
 		LocalDateTime lectureEndDateTime,
 		List<Integer> targetGrades,
-		List<String> tags
+		List<String> tags,
+		String liveMode
 ) {
 }

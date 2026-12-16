@@ -33,10 +33,12 @@ import com.example.rels.domain.lecture.entity.LectureSurveyAnswerEntity;
 import com.example.rels.domain.lecture.entity.LectureSurveyQuestionEntity;
 import com.example.rels.domain.lecture.entity.SurveyQuestionType;
 import com.example.rels.domain.lecture.repository.LectureEnrollmentRepository;
+import com.example.rels.domain.lecture.repository.LectureLiveApplicationRepository;
 import com.example.rels.domain.lecture.repository.LectureRepository;
 import com.example.rels.domain.lecture.repository.LectureSurveyAnswerRepository;
 import com.example.rels.domain.lecture.repository.LectureSurveyQuestionRepository;
 import com.example.rels.domain.lecture.service.LectureAccessValidator;
+import com.example.rels.domain.lecture.service.LectureAudience;
 import com.example.rels.domain.lecture.service.LectureSurveyService;
 import com.example.rels.domain.user.entity.Role;
 import com.example.rels.domain.user.entity.UserEntity;
@@ -60,13 +62,17 @@ class LectureSurveyServiceTest {
 	@Mock
 	private LectureRepository lectureRepository;
 
+	@Mock
+	private LectureLiveApplicationRepository liveApplicationRepository;
+
 	private LectureSurveyService service;
 	private UserEntity speaker;
 	private UserEntity student;
 
 	@BeforeEach
 	void setUp() {
-		service = new LectureSurveyService(questionRepository, answerRepository, lectureEnrollmentRepository,
+		service = new LectureSurveyService(questionRepository, answerRepository,
+				new LectureAudience(lectureEnrollmentRepository, liveApplicationRepository),
 				userRepository, new LectureAccessValidator(lectureRepository));
 		speaker = TestEntityFactory.createUser("speaker@test.com", "speaker", "1000000000", Role.USER, 1L);
 		student = TestEntityFactory.createUser("student@test.com", "이다원", "1213", Role.USER, 2L);

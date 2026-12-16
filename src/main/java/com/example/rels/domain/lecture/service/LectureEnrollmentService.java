@@ -18,6 +18,7 @@ import com.example.rels.domain.lecture.entity.LectureEnrollmentEntity;
 import com.example.rels.domain.lecture.entity.LectureEntity;
 import com.example.rels.domain.lecture.entity.LectureStatus;
 import com.example.rels.domain.lecture.repository.LectureEnrollmentRepository;
+import com.example.rels.domain.lecture.repository.LectureLiveApplicationRepository;
 import com.example.rels.domain.user.entity.Role;
 import com.example.rels.domain.user.entity.UserEntity;
 import com.example.rels.domain.user.repository.UserRepository;
@@ -30,17 +31,20 @@ public class LectureEnrollmentService {
 	private final LectureTimeValidator timeValidator;
 	private final LectureLifecycleHandler lifecycleHandler;
 	private final LectureAccessValidator accessValidator;
+	private final LectureLiveApplicationRepository liveApplicationRepository;
 
 	public LectureEnrollmentService(LectureEnrollmentRepository lectureEnrollmentRepository,
 									UserRepository userRepository,
 									LectureTimeValidator timeValidator,
 									LectureLifecycleHandler lifecycleHandler,
-									LectureAccessValidator accessValidator) {
+									LectureAccessValidator accessValidator,
+									LectureLiveApplicationRepository liveApplicationRepository) {
 		this.lectureEnrollmentRepository = lectureEnrollmentRepository;
 		this.userRepository = userRepository;
 		this.timeValidator = timeValidator;
 		this.lifecycleHandler = lifecycleHandler;
 		this.accessValidator = accessValidator;
+		this.liveApplicationRepository = liveApplicationRepository;
 	}
 
 	@Transactional
@@ -82,6 +86,11 @@ public class LectureEnrollmentService {
 
 		boolean isFull = isAfterApplicationDeadline || isCapacityFull(lecture, user, enrolledCount);
 		EnrollmentStatus status = isFull ? EnrollmentStatus.WAITING : EnrollmentStatus.ENROLLED;
+		// 라이브로만 신청했던 사람이 좌석이 확정되면 라이브 신청은 필요 없어 지운다.
+		// 대기가 되면 라이브 신청을 남겨 둬서 계속 볼 수 있고, 나중에 확정될 때 지운다(LectureLifecycleHandler.promote).
+		if (status == EnrollmentStatus.ENROLLED) {
+			liveApplicationRepository.deleteByLectureIdAndUserId(lectureId, userId);
+		}
 		LectureEnrollmentEntity savedEnrollment = lectureEnrollmentRepository.save(new LectureEnrollmentEntity(lecture, user, status));
 
 		if (status == EnrollmentStatus.ENROLLED) {
@@ -210,7 +219,7 @@ public class LectureEnrollmentService {
 		long enrolledCount = lectureEnrollmentRepository.countByLectureIdAndStatus(lectureId, EnrollmentStatus.ENROLLED);
 		long waitingCount = lectureEnrollmentRepository.countByLectureIdAndStatus(lectureId, EnrollmentStatus.WAITING);
 
-		enrollment.promoteToEnrolled();
+		lifecycleHandler.promote(enrollment);
 
 		lifecycleHandler.refreshLectureLifecycle(lecture, SchoolTime.now(), enrolledCount + 1);
 

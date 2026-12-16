@@ -14,15 +14,28 @@ import com.example.rels.domain.lecture.entity.LectureEnrollmentEntity;
 import com.example.rels.domain.lecture.entity.LectureEntity;
 import com.example.rels.domain.lecture.entity.LectureStatus;
 import com.example.rels.domain.lecture.repository.LectureEnrollmentRepository;
+import com.example.rels.domain.lecture.repository.LectureLiveApplicationRepository;
 
 @Component
 public class LectureLifecycleHandler {
 
     private static final long CONFIRM_THRESHOLD = 10;
     private final LectureEnrollmentRepository lectureEnrollmentRepository;
+    private final LectureLiveApplicationRepository liveApplicationRepository;
 
-    public LectureLifecycleHandler(LectureEnrollmentRepository lectureEnrollmentRepository) {
+    public LectureLifecycleHandler(LectureEnrollmentRepository lectureEnrollmentRepository,
+                                   LectureLiveApplicationRepository liveApplicationRepository) {
         this.lectureEnrollmentRepository = lectureEnrollmentRepository;
+        this.liveApplicationRepository = liveApplicationRepository;
+    }
+
+    /**
+     * 대기자를 확정으로 올린다. 좌석이 확정되면 라이브 신청 없이도 라이브를 볼 수 있어서,
+     * 대기 동안 유지하던 라이브 신청은 이때 지운다.
+     */
+    public void promote(LectureEnrollmentEntity enrollment) {
+        enrollment.promoteToEnrolled();
+        liveApplicationRepository.deleteByLectureIdAndUserId(enrollment.getLecture().getId(), enrollment.getUser().getId());
     }
 
     public void promoteFirstWaitingUser(LectureEntity lecture, LocalDateTime now) {
@@ -50,7 +63,7 @@ public class LectureLifecycleHandler {
                 && !isAfterApplicationDeadline(lecture, now);
 
         if (!useGradeCapacity) {
-            waiting.get(0).promoteToEnrolled();
+            promote(waiting.get(0));
             return;
         }
 
@@ -63,7 +76,7 @@ public class LectureLifecycleHandler {
                     .filter(e -> grade.equals(extractGradeFromStudentNumber(e.getUser().getStudentNumber())))
                     .count();
             if (taken < gradeCapacity) {
-                candidate.promoteToEnrolled();
+                promote(candidate);
                 return;
             }
         }

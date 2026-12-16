@@ -14,6 +14,8 @@ import java.util.Set;
 
 import jakarta.validation.Valid;
 
+import com.example.rels.domain.lecture.entity.LiveMode;
+
 public record LectureUpdateRequest(
 		@NotBlank @Size(max = 100) String title,
 		@NotBlank @Size(max = 800) String description,
@@ -29,6 +31,7 @@ public record LectureUpdateRequest(
 		Set<@NotNull @Min(1) @Max(3) Integer> targetGrades,
 		List<String> tags,
 		Boolean preQuestionEnabled,
-		List<@Valid @NotNull SurveyQuestionRequest> surveyQuestions
+		List<@Valid @NotNull SurveyQuestionRequest> surveyQuestions,
+		LiveMode liveMode
 ) {
 }

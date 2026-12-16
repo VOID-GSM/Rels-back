@@ -16,7 +16,6 @@ import com.example.rels.domain.lecture.dto.response.LiveTokenResponse;
 import com.example.rels.domain.lecture.service.LectureLiveService;
 import com.example.rels.global.security.AuthenticatedUser;
 
-import jakarta.validation.Valid;
 
 @RestController
 @RequestMapping("/api/lectures/{lectureId}/live")
@@ -40,7 +39,7 @@ public class LectureLiveController {
 	public LiveStatusResponse start(
 			@PathVariable Long lectureId,
 			@AuthenticationPrincipal AuthenticatedUser currentUser,
-			@Valid @RequestBody LiveStartRequest request) {
+			@RequestBody(required = false) LiveStartRequest request) {
 		AuthenticatedUser user = requireUser(currentUser);
 		return lectureLiveService.start(lectureId, user.userId(), request);
 	}

@@ -113,9 +113,15 @@ public class LectureEntity {
 	@Column(name = "live_on")
 	private Boolean liveOn;
 
+	/** 지금 방송 중인 송출 방식. 방송을 켤 때마다 바뀐다. */
 	@Enumerated(EnumType.STRING)
 	@Column(name = "live_mode", length = 20)
 	private LiveMode liveMode;
+
+	/** 강연 개설 때 정한 송출 방식. 방송을 켤 때 따로 정하지 않으면 이 값으로 켠다. 비어 있으면 BOTH로 본다. */
+	@Enumerated(EnumType.STRING)
+	@Column(name = "live_mode_setting", length = 20)
+	private LiveMode liveModeSetting;
 
 	/** 가장 최근에 라이브를 켠 시각. */
 	@Column(name = "live_started_at")
@@ -297,6 +303,14 @@ public class LectureEntity {
 
 	public LiveMode getLiveMode() {
 		return liveMode;
+	}
+
+	public LiveMode getLiveModeSetting() {
+		return liveModeSetting == null ? LiveMode.BOTH : liveModeSetting;
+	}
+
+	public void updateLiveModeSetting(LiveMode liveModeSetting) {
+		this.liveModeSetting = liveModeSetting;
 	}
 
 	public LocalDateTime getLiveStartedAt() {

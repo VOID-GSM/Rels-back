@@ -26,9 +26,11 @@ import com.example.rels.domain.lecture.entity.EnrollmentStatus;
 import com.example.rels.domain.lecture.entity.LectureEntity;
 import com.example.rels.domain.lecture.entity.LecturePreQuestionEntity;
 import com.example.rels.domain.lecture.repository.LectureEnrollmentRepository;
+import com.example.rels.domain.lecture.repository.LectureLiveApplicationRepository;
 import com.example.rels.domain.lecture.repository.LecturePreQuestionRepository;
 import com.example.rels.domain.lecture.repository.LectureRepository;
 import com.example.rels.domain.lecture.service.LectureAccessValidator;
+import com.example.rels.domain.lecture.service.LectureAudience;
 import com.example.rels.domain.lecture.service.LecturePreQuestionService;
 import com.example.rels.domain.user.entity.Role;
 import com.example.rels.domain.user.entity.UserEntity;
@@ -49,6 +51,9 @@ class LecturePreQuestionServiceTest {
 	@Mock
 	private LectureRepository lectureRepository;
 
+	@Mock
+	private LectureLiveApplicationRepository liveApplicationRepository;
+
 	private LecturePreQuestionService service;
 
 	private UserEntity speaker;
@@ -56,7 +61,8 @@ class LecturePreQuestionServiceTest {
 
 	@BeforeEach
 	void setUp() {
-		service = new LecturePreQuestionService(preQuestionRepository, lectureEnrollmentRepository, userRepository,
+		service = new LecturePreQuestionService(preQuestionRepository,
+				new LectureAudience(lectureEnrollmentRepository, liveApplicationRepository), userRepository,
 				new LectureAccessValidator(lectureRepository));
 		speaker = TestEntityFactory.createUser("speaker@test.com", "speaker", "1000000000", Role.USER, 1L);
 		student = TestEntityFactory.createUser("student@test.com", "student", "2000000000", Role.USER, 2L);
@@ -90,6 +96,18 @@ class LecturePreQuestionServiceTest {
 		PreQuestionResponse response = service.create(10L, 2L, new PreQuestionRequest("  질문입니다  "));
 
 		assertEquals("질문입니다", response.content());
+	}
+
+	@Test
+	@DisplayName("라이브를 신청한 사람도 사전질문을 쓸 수 있다.")
+	void createAllowsLiveApplicant() {
+		lecture(LocalDate.now().plusDays(1), true);
+		when(lectureEnrollmentRepository.findByLectureIdAndUserId(10L, 2L)).thenReturn(Optional.empty());
+		when(liveApplicationRepository.existsByLectureIdAndUserId(10L, 2L)).thenReturn(true);
+		when(userRepository.findById(2L)).thenReturn(Optional.of(student));
+		when(preQuestionRepository.save(any(LecturePreQuestionEntity.class))).thenAnswer(invocation -> invocation.getArgument(0));
+
+		assertEquals("질문", service.create(10L, 2L, new PreQuestionRequest("질문")).content());
 	}
 
 	@Test

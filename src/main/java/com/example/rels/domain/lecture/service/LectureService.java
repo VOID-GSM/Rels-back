@@ -31,6 +31,9 @@ import java.util.Locale;
 	import com.example.rels.domain.lecture.repository.LectureEnrollmentCountProjection;
 	import com.example.rels.domain.lecture.repository.LectureEnrollmentRepository;
 	import com.example.rels.domain.lecture.repository.LectureMaterialRepository;
+	import com.example.rels.domain.lecture.repository.LectureLiveApplicationRepository;
+	import com.example.rels.domain.lecture.entity.LectureLiveApplicationEntity;
+	import com.example.rels.domain.lecture.entity.LiveMode;
 	import com.example.rels.domain.lecture.repository.LectureRepository;
 	import com.example.rels.global.discord.DiscordEventType;
 	
@@ -52,6 +55,7 @@ import java.util.Locale;
 		private final LectureMaterialStorage materialStorage;
 		private final LectureSurveyService surveyService;
 		private final LectureLiveService lectureLiveService;
+		private final LectureLiveApplicationRepository liveApplicationRepository;
 	
 		public LectureService(LectureRepository lectureRepository,
 							  LectureEnrollmentRepository lectureEnrollmentRepository,
@@ -63,7 +67,8 @@ import java.util.Locale;
 						  LectureMaterialRepository lectureMaterialRepository,
 						  LectureMaterialStorage materialStorage,
 						  LectureSurveyService surveyService,
-						  LectureLiveService lectureLiveService) {
+						  LectureLiveService lectureLiveService,
+						  LectureLiveApplicationRepository liveApplicationRepository) {
 			this.lectureRepository = lectureRepository;
 			this.lectureEnrollmentRepository = lectureEnrollmentRepository;
 			this.userRepository = userRepository;
@@ -75,6 +80,7 @@ import java.util.Locale;
 			this.materialStorage = materialStorage;
 			this.surveyService = surveyService;
 			this.lectureLiveService = lectureLiveService;
+			this.liveApplicationRepository = liveApplicationRepository;
 		}
 	
 		@Transactional
@@ -107,6 +113,7 @@ import java.util.Locale;
 			lecture.updateTargetGrades(request.targetGrades());
 			lecture.updateTags(tags);
 			lecture.updatePreQuestionEnabled(Boolean.TRUE.equals(request.preQuestionEnabled()));
+			lecture.updateLiveModeSetting(request.liveMode() == null ? LiveMode.BOTH : request.liveMode());
 			lecture.updateSpeakers(resolveSpeakers(request.speakerIds()));
 			lecture = lectureRepository.save(lecture);
 			surveyService.syncQuestions(lecture, request.surveyQuestions());
@@ -205,6 +212,9 @@ import java.util.Locale;
 			}
 			if (request.preQuestionEnabled() != null) {
 				lecture.updatePreQuestionEnabled(request.preQuestionEnabled());
+			}
+			if (request.liveMode() != null) {
+				lecture.updateLiveModeSetting(request.liveMode());
 			}
 			surveyService.syncQuestions(lecture, request.surveyQuestions());
 			lecture.updateSpeakers(resolveSpeakers(request.speakerIds()));
@@ -369,7 +379,8 @@ import java.util.Locale;
 					lecture.getDurationMinutes(),
 					lecture.getLectureEndDateTime(),
 					lecture.getTargetGrades(),
-					lecture.getTags()
+					lecture.getTags(),
+					lecture.getLiveModeSetting().name()
 			);
 		}
 	
@@ -446,7 +457,12 @@ import java.util.Locale;
 					lectureMaterialRepository.findAllByLectureIdOrderByCreatedAtAscIdAsc(lecture.getId()).stream()
 							.map(LectureMaterialResponse::from)
 							.toList(),
-					surveyService.getQuestions(lecture.getId())
+					surveyService.getQuestions(lecture.getId()),
+					lecture.getLiveModeSetting().name(),
+					// 좌석 확정자는 라이브 신청 없이 볼 수 있어 함께 센다. 확정되면 라이브 신청은 지워져 겹치지 않는다.
+					enrolledCount + liveApplicationRepository.countByLectureId(lecture.getId()),
+					EnrollmentStatus.ENROLLED.name().equals(myEnrollmentStatus)
+							|| (userId != null && liveApplicationRepository.existsByLectureIdAndUserId(lecture.getId(), userId))
 			);
 		}
 	
@@ -524,7 +540,36 @@ import java.util.Locale;
 					))
 					.toList();
 	
-			return new MyLecturesResponse(enrolledLectures, createdLectures);
+			// 라이브만 신청한 강연. 형식은 좌석 신청 강연과 같고, 상태는 LIVE, 신청 시각은 라이브 신청 시각이다.
+			List<MyEnrolledLectureResponse> liveAppliedLectures = liveApplicationRepository.findAllByUserIdWithLecture(userId).stream()
+					.map(this::toLiveAppliedLecture)
+					.toList();
+
+			return new MyLecturesResponse(enrolledLectures, createdLectures, liveAppliedLectures);
+		}
+
+		private MyEnrolledLectureResponse toLiveAppliedLecture(LectureLiveApplicationEntity application) {
+			LectureEntity lecture = application.getLecture();
+			if (lecture.getCreator() == null) {
+				throw new ResponseStatusException(HttpStatus.INTERNAL_SERVER_ERROR, "강의 생성자 정보가 없습니다.");
+			}
+			return new MyEnrolledLectureResponse(
+					lecture.getId(),
+					lecture.getTitle(),
+					lecture.getStatus().name(),
+					"LIVE",
+					lecture.getCreator().getName(),
+					lecture.getCreator().getStudentNumber(),
+					lecture.getLectureLocation(),
+					lecture.getLectureDate(),
+					lecture.getLectureTime(),
+					lecture.getApplicationDeadline(),
+					application.getAppliedAt(),
+					lecture.getDurationMinutes(),
+					lecture.getLectureEndDateTime(),
+					lecture.getTargetGrades(),
+					lecture.getTags()
+			);
 		}
 	
 		@Transactional(readOnly = true)
