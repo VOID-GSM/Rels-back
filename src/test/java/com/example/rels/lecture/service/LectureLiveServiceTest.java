@@ -30,8 +30,10 @@ import com.example.rels.domain.lecture.entity.EnrollmentStatus;
 import com.example.rels.domain.lecture.entity.LectureEntity;
 import com.example.rels.domain.lecture.entity.LiveMode;
 import com.example.rels.domain.lecture.repository.LectureEnrollmentRepository;
+import com.example.rels.domain.lecture.repository.LectureLiveApplicationRepository;
 import com.example.rels.domain.lecture.repository.LectureRepository;
 import com.example.rels.domain.lecture.service.LectureAccessValidator;
+import com.example.rels.domain.lecture.service.LectureAudience;
 import com.example.rels.domain.lecture.service.LectureLiveService;
 import com.example.rels.domain.user.entity.Role;
 import com.example.rels.domain.user.entity.UserEntity;
@@ -53,6 +55,9 @@ class LectureLiveServiceTest {
 	private UserRepository userRepository;
 
 	@Mock
+	private LectureLiveApplicationRepository liveApplicationRepository;
+
+	@Mock
 	private LiveKitClient liveKitClient;
 
 	private LectureLiveService service;
@@ -62,7 +67,7 @@ class LectureLiveServiceTest {
 	@BeforeEach
 	void setUp() {
 		service = new LectureLiveService(new LectureAccessValidator(lectureRepository), lectureRepository,
-				lectureEnrollmentRepository, userRepository, liveKitClient);
+				new LectureAudience(lectureEnrollmentRepository, liveApplicationRepository), userRepository, liveKitClient);
 		speaker = TestEntityFactory.createUser("speaker@test.com", "연사", "3108", Role.USER, 1L);
 		student = TestEntityFactory.createUser("student@test.com", "학생", "1101", Role.USER, 2L);
 		lenient().when(liveKitClient.isConfigured()).thenReturn(true);
@@ -242,6 +247,29 @@ class LectureLiveServiceTest {
 		var exception = assertThrows(ResponseStatusException.class, () -> service.issueToken(10L, 2L, Role.USER));
 		assertEquals(HttpStatus.FORBIDDEN, exception.getStatusCode());
 		verify(liveKitClient, never()).createJoinToken(anyString(), anyString(), anyString(), anyBoolean(), any());
+	}
+
+	@Test
+	@DisplayName("라이브를 신청한 사람은 좌석이 없어도 시청 토큰을 받는다.")
+	void tokenForLiveApplicant() {
+		LectureEntity lecture = lectureStartingIn(-5);
+		lecture.startLive(LiveMode.CAM, LocalDateTime.now(SCHOOL_ZONE));
+		when(lectureEnrollmentRepository.findByLectureIdAndUserId(10L, 2L)).thenReturn(Optional.empty());
+		when(liveApplicationRepository.existsByLectureIdAndUserId(10L, 2L)).thenReturn(true);
+		when(userRepository.findById(2L)).thenReturn(Optional.of(student));
+		when(liveKitClient.createJoinToken(anyString(), anyString(), anyString(), eq(false), any())).thenReturn("token");
+
+		assertFalse(service.issueToken(10L, 2L, Role.USER).canPublish());
+	}
+
+	@Test
+	@DisplayName("모드를 보내지 않으면 강연 개설 때 정한 송출 방식으로 켠다.")
+	void startUsesLiveModeSetting() {
+		LectureEntity lecture = lectureStartingIn(5);
+		lecture.updateLiveModeSetting(LiveMode.SCREEN);
+
+		assertEquals("SCREEN", service.start(10L, 1L, null).mode());
+		assertEquals("SCREEN", service.start(10L, 1L, new LiveStartRequest(null)).mode());
 	}
 
 	@Test

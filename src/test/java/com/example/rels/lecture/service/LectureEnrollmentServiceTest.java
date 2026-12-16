@@ -8,6 +8,7 @@ import com.example.rels.domain.lecture.entity.LectureEntity;
 import com.example.rels.domain.lecture.entity.LectureStatus;
 import com.example.rels.domain.lecture.repository.LectureEnrollmentCountProjection;
 import com.example.rels.domain.lecture.repository.LectureEnrollmentRepository;
+import com.example.rels.domain.lecture.repository.LectureLiveApplicationRepository;
 import com.example.rels.domain.lecture.repository.LectureRepository;
 import com.example.rels.domain.lecture.service.LectureAccessValidator;
 import com.example.rels.domain.lecture.service.LectureEnrollmentService;
@@ -51,6 +52,9 @@ class LectureEnrollmentServiceTest {
     private UserRepository userRepository;
 
     @Mock
+    private LectureLiveApplicationRepository liveApplicationRepository;
+
+    @Mock
     private LectureTimeValidator timeValidator;
 
     private LectureLifecycleHandler lifecycleHandler;
@@ -68,7 +72,8 @@ class LectureEnrollmentServiceTest {
                 userRepository,
                 timeValidator,
                 lifecycleHandler,
-                accessValidator
+                accessValidator,
+                liveApplicationRepository
         );
         lectureStatusScheduler = new LectureStatusScheduler(lectureRepository, lectureEnrollmentRepository, lifecycleHandler);
 
@@ -165,6 +170,8 @@ class LectureEnrollmentServiceTest {
         assertSame(applicant, saved.getUser());
         assertEquals(EnrollmentStatus.ENROLLED, saved.getStatus());
         assertEquals("ENROLLED", response.enrollmentStatus());
+        // 라이브로만 신청했던 사람이면 좌석으로 옮기면서 라이브 신청을 지운다.
+        verify(liveApplicationRepository).deleteByLectureIdAndUserId(1L, 2L);
     }
 
     @Test
