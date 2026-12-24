@@ -164,6 +164,21 @@ public class LectureEntity {
 	@Column(name = "approved_at")
 	private LocalDateTime approvedAt;
 
+	/** 강연 종류. 이 컬럼이 생기기 전 강연은 비어 있어 SPECIAL(기존 방식)로 본다. */
+	@Enumerated(EnumType.STRING)
+	@Column(name = "lecture_type", length = 20)
+	private LectureType lectureType;
+
+	/* 정규 릴스 주간 일정(학교 시각). 개설할 때 WeeklySchedule로 정해지고 바뀌지 않는다. 특별 강연은 비어 있다. */
+	@Column(name = "approval_deadline")
+	private LocalDateTime approvalDeadline;
+
+	@Column(name = "additional_open_at")
+	private LocalDateTime additionalOpenAt;
+
+	@Column(name = "additional_deadline")
+	private LocalDateTime additionalDeadline;
+
 	protected LectureEntity() {
 	}
 
@@ -436,5 +451,47 @@ public class LectureEntity {
 
 	public void open() {
 		this.status = LectureStatus.OPEN;
+	}
+
+	public LectureType getLectureType() {
+		return lectureType == null ? LectureType.SPECIAL : lectureType;
+	}
+
+	public boolean isRegular() {
+		return getLectureType() == LectureType.REGULAR;
+	}
+
+	public void markSpecial() {
+		this.lectureType = LectureType.SPECIAL;
+	}
+
+	/**
+	 * 정규 릴스로 정하고 주간 일정을 넣는다. 1차 신청 시작·마감은 기존 신청 시작·마감 컬럼에 넣어서
+	 * 신청 시작 알림과 1차 명단 알림이 기존 로직 그대로 동작하게 한다.
+	 */
+	public void applyWeeklyPlan(LocalDateTime approvalDeadline, LocalDateTime firstOpenAt, LocalDateTime firstDeadline,
+								LocalDateTime additionalOpenAt, LocalDateTime additionalDeadline,
+								LocalDate lectureDate, LocalTime lectureTime, int durationMinutes) {
+		this.lectureType = LectureType.REGULAR;
+		this.approvalDeadline = approvalDeadline;
+		this.applicationOpenAt = firstOpenAt;
+		this.applicationDeadline = firstDeadline;
+		this.additionalOpenAt = additionalOpenAt;
+		this.additionalDeadline = additionalDeadline;
+		this.lectureDate = lectureDate;
+		this.lectureTime = lectureTime;
+		this.durationMinutes = durationMinutes;
+	}
+
+	public LocalDateTime getApprovalDeadline() {
+		return approvalDeadline;
+	}
+
+	public LocalDateTime getAdditionalOpenAt() {
+		return additionalOpenAt;
+	}
+
+	public LocalDateTime getAdditionalDeadline() {
+		return additionalDeadline;
 	}
 }

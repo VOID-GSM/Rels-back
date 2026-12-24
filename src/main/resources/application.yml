@@ -49,6 +49,15 @@ rels:
     reminder-time: ${DISCORD_REMINDER_TIME:19:00}
   upload:
     dir: ${UPLOAD_DIR:${user.home}/rels-uploads}
+  # 정규 릴스 주간 고정 일정(학교 시각, 요일은 MONDAY~SUNDAY). 각 시각은 앞 단계 다음에 오는 그 요일·시각이다.
+  schedule:
+    creation-days: MONDAY,TUESDAY,WEDNESDAY
+    approval-deadline: THURSDAY 16:20       # 학생회 승인 마감 = 1차 신청 오픈
+    first-deadline: FRIDAY 16:20            # 1차 신청 마감 + 1차 명단
+    additional-open: MONDAY 16:20           # 1차 인원 공지 + 추가 모집 오픈
+    lecture-start: TUESDAY 19:30
+    duration-minutes: 110
+    additional-close-before-minutes: 120    # 추가 모집 마감 = 강연 시작 2시간 전
   # 릴스 라이브 미디어 서버(LiveKit). url은 브라우저가 붙는 wss:// 주소. 비어 있으면 라이브를 켤 수 없다.
   live:
     url: ${LIVEKIT_URL:}
