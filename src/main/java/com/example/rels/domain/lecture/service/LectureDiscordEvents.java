@@ -63,7 +63,8 @@ public class LectureDiscordEvents {
 				lecture.getLectureLocation(),
 				lecture.getLectureDate(),
 				lecture.getLectureTime(),
-				lecture.getApplicationDeadline()
+				lecture.getApplicationDeadline(),
+				lecture.isLiveOnly()
 		);
 	}
 

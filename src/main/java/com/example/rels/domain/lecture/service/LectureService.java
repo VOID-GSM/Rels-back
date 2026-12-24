@@ -59,6 +59,7 @@ import java.util.Locale;
 		private final LectureLiveService lectureLiveService;
 		private final LectureLiveApplicationRepository liveApplicationRepository;
 		private final WeeklySchedule weeklySchedule;
+		private final LectureApplicationPolicy applicationPolicy;
 	
 		public LectureService(LectureRepository lectureRepository,
 							  LectureEnrollmentRepository lectureEnrollmentRepository,
@@ -72,7 +73,8 @@ import java.util.Locale;
 						  LectureSurveyService surveyService,
 						  LectureLiveService lectureLiveService,
 						  LectureLiveApplicationRepository liveApplicationRepository,
-						  WeeklySchedule weeklySchedule) {
+						  WeeklySchedule weeklySchedule,
+						  LectureApplicationPolicy applicationPolicy) {
 			this.lectureRepository = lectureRepository;
 			this.lectureEnrollmentRepository = lectureEnrollmentRepository;
 			this.userRepository = userRepository;
@@ -86,16 +88,22 @@ import java.util.Locale;
 			this.lectureLiveService = lectureLiveService;
 			this.liveApplicationRepository = liveApplicationRepository;
 			this.weeklySchedule = weeklySchedule;
+			this.applicationPolicy = applicationPolicy;
 		}
 	
 		@Transactional
 		public LectureDetailResponse createLecture(Long userId, LectureCreateRequest request) {
-			validateLectureCapacityRules(request.capacityByGrade(), request.totalCapacity());
+			// 라이브 전용 강연은 좌석이 없어 정원을 받지 않는다(보내도 버린다).
+			boolean liveOnly = Boolean.TRUE.equals(request.liveOnly());
+			Map<Integer, Integer> capacityByGrade = liveOnly ? null : request.capacityByGrade();
+			Integer totalCapacity = liveOnly ? null : request.totalCapacity();
+			validateLectureCapacityRules(capacityByGrade, totalCapacity);
+			validateLocation(request.lectureLocation(), liveOnly);
 			timeValidator.validateApplicationDeadline(request.lectureDate(), request.lectureTime(), request.applicationDeadline());
 			timeValidator.validateApplicationOpenAt(request.applicationOpenAt(), request.applicationDeadline());
 			validateDurationMinutes(request.durationMinutes());
 			List<String> tags = normalizeTags(request.tags());
-			validateTargetGradesWithCapacity(request.targetGrades(), request.capacityByGrade());
+			validateTargetGradesWithCapacity(request.targetGrades(), capacityByGrade);
 
 			UserEntity creator = requireUser(userId);
 			LocalDateTime now = SchoolTime.now();
@@ -120,9 +128,10 @@ import java.util.Locale;
 					request.lectureDate(),
 					request.lectureTime(),
 					request.applicationDeadline(),
-					request.totalCapacity()
+					totalCapacity
 			);
-			lecture.setCapacityByGrade(request.capacityByGrade());
+			lecture.setCapacityByGrade(capacityByGrade);
+			lecture.updateLiveOnly(liveOnly);
 			if (special) {
 				lecture.markSpecial();
 				lecture.updateApplicationOpenAt(request.applicationOpenAt());
@@ -211,6 +220,13 @@ import java.util.Locale;
 	
 			LectureEntity lecture = accessValidator.requireLectureForUpdate(lectureId);
 			accessValidator.validateCreator(lecture, userId, userRole);
+			boolean liveOnly = request.liveOnly() != null ? request.liveOnly() : lecture.isLiveOnly();
+			if (liveOnly && !lecture.isLiveOnly() && lectureEnrollmentRepository.existsByLectureId(lectureId)) {
+				throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "좌석 신청자가 있어 라이브 전용으로 바꿀 수 없습니다.");
+			}
+			validateLocation(request.lectureLocation(), liveOnly);
+			Map<Integer, Integer> capacityByGrade = liveOnly ? null : request.capacityByGrade();
+			Integer totalCapacity = liveOnly ? null : request.totalCapacity();
 			// 정규 릴스는 일정이 주간 고정이라 날짜·신청 시각·진행 시간은 보내도 그대로 둔다.
 			boolean regular = lecture.isRegular();
 			if (!regular) {
@@ -221,13 +237,13 @@ import java.util.Locale;
 			// 중점 학년을 보내지 않으면(유지) 기존 중점 학년과 새 정원을 맞춰 본다.
 			validateTargetGradesWithCapacity(
 					request.targetGrades() != null ? request.targetGrades() : lecture.getTargetGrades(),
-					request.capacityByGrade());
+					capacityByGrade);
 
 			lecture.updateAllDetails(
 					request.title(),
 					request.description(),
-					request.capacityByGrade(),
-					request.totalCapacity(),
+					capacityByGrade,
+					totalCapacity,
 					request.lectureLocation(),
 					regular ? lecture.getLectureDate() : request.lectureDate(),
 					regular ? lecture.getLectureTime() : request.lectureTime(),
@@ -239,6 +255,7 @@ import java.util.Locale;
 					lecture.updateDurationMinutes(request.durationMinutes());
 				}
 			}
+			lecture.updateLiveOnly(liveOnly);
 			// 진행 시간과 같이, 보내지 않으면(null) 기존 값을 유지한다.
 			if (request.targetGrades() != null) {
 				lecture.updateTargetGrades(request.targetGrades());
@@ -259,6 +276,13 @@ import java.util.Locale;
 			return toLectureDetail(lecture, userId);
 		}
 	
+		/** 장소는 라이브 전용 강연이 아니면 필수다. */
+		private void validateLocation(String lectureLocation, boolean liveOnly) {
+			if (!liveOnly && (lectureLocation == null || lectureLocation.isBlank())) {
+				throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "장소를 입력해 주세요. 라이브로만 하는 강연이면 라이브 전용으로 설정해 주세요.");
+			}
+		}
+
 		/** 특별 강연은 날짜·시간·신청 마감을 직접 정해야 한다. */
 		private void validateSpecialSchedule(LocalDate lectureDate, LocalTime lectureTime, LocalDateTime applicationDeadline) {
 			if (lectureDate == null || lectureTime == null || applicationDeadline == null) {
@@ -441,7 +465,10 @@ import java.util.Locale;
 					lecture.getLectureType().name(),
 					lecture.getApprovalDeadline(),
 					lecture.getAdditionalOpenAt(),
-					lecture.getAdditionalDeadline()
+					lecture.getAdditionalDeadline(),
+					applicationPolicy.resolvePhase(lecture, SchoolTime.now()).name(),
+					lecture.isConfirmed() || lectureStatus == LectureStatus.CONFIRMED,
+					lecture.isLiveOnly()
 			);
 		}
 	
@@ -527,7 +554,10 @@ import java.util.Locale;
 					lecture.getLectureType().name(),
 					lecture.getApprovalDeadline(),
 					lecture.getAdditionalOpenAt(),
-					lecture.getAdditionalDeadline()
+					lecture.getAdditionalDeadline(),
+					applicationPolicy.resolvePhase(lecture, SchoolTime.now()).name(),
+					lecture.isConfirmed() || lectureStatus == LectureStatus.CONFIRMED,
+					lecture.isLiveOnly()
 			);
 		}
 	

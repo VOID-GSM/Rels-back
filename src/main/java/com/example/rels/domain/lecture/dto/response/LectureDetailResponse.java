@@ -46,7 +46,13 @@ public record LectureDetailResponse(
 		String lectureType,
 		LocalDateTime approvalDeadline,
 		LocalDateTime additionalOpenAt,
-		LocalDateTime additionalDeadline
+		LocalDateTime additionalDeadline,
+		// 신청 단계: BEFORE_OPEN / FIRST / LOCKED / ADDITIONAL / CLOSED
+		String applicationPhase,
+		// 개설 확정 여부. 한 번 확정되면 인원이 줄어도 true다.
+		boolean confirmed,
+		// 라이브 전용 강연이면 true. 좌석 신청 없이 라이브 신청만 받는다.
+		boolean liveOnly
 ) {
 }
 
