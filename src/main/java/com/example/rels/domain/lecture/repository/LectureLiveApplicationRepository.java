@@ -1,6 +1,7 @@
 package com.example.rels.domain.lecture.repository;
 
 import java.time.LocalDate;
+import java.util.Collection;
 import java.util.List;
 import java.util.Optional;
 
@@ -28,6 +29,15 @@ public interface LectureLiveApplicationRepository extends JpaRepository<LectureL
 																			 @Param("userId") Long userId);
 
 	long countByLectureId(Long lectureId);
+
+	/** 여러 강연의 라이브 신청 수를 한 번에 센다. 신청이 없는 강연은 결과에 없다. */
+	@Query("""
+			select a.lecture.id as lectureId, count(a) as liveCount
+			from LectureLiveApplicationEntity a
+			where a.lecture.id in :lectureIds
+			group by a.lecture.id
+			""")
+	List<LectureLiveApplicationCountProjection> countByLectureIds(@Param("lectureIds") Collection<Long> lectureIds);
 
 	@Query("""
 			select a from LectureLiveApplicationEntity a

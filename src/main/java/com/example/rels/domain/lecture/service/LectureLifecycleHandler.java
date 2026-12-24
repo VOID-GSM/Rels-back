@@ -101,11 +101,19 @@ public class LectureLifecycleHandler {
      * 됐으면 확정 시각을 남긴다. 확정은 한 번 되면 인원이 줄어도 풀리지 않는다.
      */
     public void refreshLectureLifecycle(LectureEntity lecture, LocalDateTime now, long enrolledCount) {
-        markConfirmedIfReached(lecture, now, enrolledCount);
+        refreshLectureLifecycle(lecture, now, enrolledCount, null);
+    }
+
+    /**
+     * 라이브 신청 수를 이미 알고 있을 때 쓴다. 여러 강연을 한 번에 동기화하는 스케줄러가 한 쿼리로 센 값을 넘긴다.
+     * liveCount가 null이면 필요할 때 직접 센다.
+     */
+    public void refreshLectureLifecycle(LectureEntity lecture, LocalDateTime now, long enrolledCount, Long liveCount) {
+        markConfirmedIfReached(lecture, now, enrolledCount, liveCount);
         lecture.setStatus(resolveStatus(lecture, now, enrolledCount));
     }
 
-    private void markConfirmedIfReached(LectureEntity lecture, LocalDateTime now, long enrolledCount) {
+    private void markConfirmedIfReached(LectureEntity lecture, LocalDateTime now, long enrolledCount, Long liveCount) {
         if (lecture.isConfirmed() || lecture.getId() == null || lecture.getApprovalStatus() != ApprovalStatus.APPROVED) {
             return;
         }
@@ -113,8 +121,8 @@ public class LectureLifecycleHandler {
         if (start != null && !now.isBefore(start)) {
             return;
         }
-        long headcount = enrolledCount + liveApplicationRepository.countByLectureId(lecture.getId());
-        if (headcount >= CONFIRM_THRESHOLD) {
+        long lives = liveCount != null ? liveCount : liveApplicationRepository.countByLectureId(lecture.getId());
+        if (enrolledCount + lives >= CONFIRM_THRESHOLD) {
             lecture.markConfirmed(now);
         }
     }
