@@ -41,7 +41,12 @@ public record LectureDetailResponse(
 		List<SurveyQuestionResponse> surveyQuestions,
 		String liveMode,
 		long liveApplicantCount,
-		boolean myLiveApplied
+		boolean myLiveApplied,
+		// REGULAR(정규 릴스) 또는 SPECIAL(특별 강연). 아래 세 시각은 정규 릴스만 있고 특별 강연은 null이다.
+		String lectureType,
+		LocalDateTime approvalDeadline,
+		LocalDateTime additionalOpenAt,
+		LocalDateTime additionalDeadline
 ) {
 }
 

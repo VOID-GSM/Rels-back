@@ -22,9 +22,10 @@ public record LectureUpdateRequest(
 		Map<@NotNull @Min(1) @Max(3) Integer, @NotNull @Min(0) Integer> capacityByGrade,
 		Integer totalCapacity,
 		@NotBlank @Size(max = 255) String lectureLocation,
-		@NotNull LocalDate lectureDate,
-		@NotNull LocalTime lectureTime,
-		@NotNull LocalDateTime applicationDeadline,
+		// 특별 강연에서만 쓴다(날짜·시간·마감은 필수). 정규 릴스는 일정이 고정이라 보내도 무시한다.
+		LocalDate lectureDate,
+		LocalTime lectureTime,
+		LocalDateTime applicationDeadline,
 		LocalDateTime applicationOpenAt,
 		Set<@NotNull Long> speakerIds,
 		Integer durationMinutes,

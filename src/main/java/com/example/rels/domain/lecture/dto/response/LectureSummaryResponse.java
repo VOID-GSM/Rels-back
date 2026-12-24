@@ -34,6 +34,11 @@ public record LectureSummaryResponse(
 		LocalDateTime lectureEndDateTime,
 		List<Integer> targetGrades,
 		List<String> tags,
-		String liveMode
+		String liveMode,
+		// REGULAR(정규 릴스) 또는 SPECIAL(특별 강연). 아래 세 시각은 정규 릴스만 있고 특별 강연은 null이다.
+		String lectureType,
+		LocalDateTime approvalDeadline,
+		LocalDateTime additionalOpenAt,
+		LocalDateTime additionalDeadline
 ) {
 }
