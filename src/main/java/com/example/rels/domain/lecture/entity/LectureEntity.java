@@ -179,6 +179,17 @@ public class LectureEntity {
 	@Column(name = "additional_deadline")
 	private LocalDateTime additionalDeadline;
 
+	/** 라이브로만 하는 강연인지. 장소·좌석 없이 라이브 신청만 받는다. 컬럼 추가 전 강연은 null이라 아닌 것으로 본다. */
+	@Column(name = "live_only")
+	private Boolean liveOnly;
+
+	/**
+	 * 개설이 확정된 시각(좌석 확정 + 라이브 신청이 10명에 처음 닿은 때). 한 번 확정되면 인원이 줄어도 확정을 유지한다.
+	 * 컬럼 추가 전 강연은 비어 있고, 상태 동기화 때 인원이 10명 이상이면 채워진다.
+	 */
+	@Column(name = "confirmed_at")
+	private LocalDateTime confirmedAt;
+
 	protected LectureEntity() {
 	}
 
@@ -493,5 +504,25 @@ public class LectureEntity {
 
 	public LocalDateTime getAdditionalDeadline() {
 		return additionalDeadline;
+	}
+
+	public boolean isLiveOnly() {
+		return Boolean.TRUE.equals(liveOnly);
+	}
+
+	public void updateLiveOnly(boolean liveOnly) {
+		this.liveOnly = liveOnly;
+	}
+
+	public boolean isConfirmed() {
+		return confirmedAt != null;
+	}
+
+	public LocalDateTime getConfirmedAt() {
+		return confirmedAt;
+	}
+
+	public void markConfirmed(LocalDateTime at) {
+		this.confirmedAt = at;
 	}
 }

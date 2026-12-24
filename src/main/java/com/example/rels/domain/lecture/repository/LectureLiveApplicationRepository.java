@@ -1,5 +1,6 @@
 package com.example.rels.domain.lecture.repository;
 
+import java.time.LocalDate;
 import java.util.List;
 import java.util.Optional;
 
@@ -9,6 +10,7 @@ import org.springframework.data.jpa.repository.Modifying;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 
+import com.example.rels.domain.lecture.entity.LectureEntity;
 import com.example.rels.domain.lecture.entity.LectureLiveApplicationEntity;
 
 import jakarta.persistence.LockModeType;
@@ -49,4 +51,15 @@ public interface LectureLiveApplicationRepository extends JpaRepository<LectureL
 	@Modifying(flushAutomatically = true)
 	@Query("delete from LectureLiveApplicationEntity a where a.lecture.id = :lectureId and a.user.id = :userId")
 	int deleteByLectureIdAndUserId(@Param("lectureId") Long lectureId, @Param("userId") Long userId);
+
+	/** 같은 날 이 학생이 라이브 신청한 다른 강연. 시간이 겹치는지 보려고 쓴다. */
+	@Query("""
+			select a.lecture from LectureLiveApplicationEntity a
+			where a.user.id = :userId
+			  and a.lecture.id <> :lectureId
+			  and a.lecture.lectureDate = :lectureDate
+			""")
+	List<LectureEntity> findOtherLecturesOnDate(@Param("userId") Long userId,
+												@Param("lectureId") Long lectureId,
+												@Param("lectureDate") LocalDate lectureDate);
 }
