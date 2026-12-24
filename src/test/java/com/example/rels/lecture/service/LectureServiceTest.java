@@ -22,6 +22,7 @@ import com.example.rels.domain.lecture.service.LectureMaterialStorage;
 import com.example.rels.domain.lecture.service.LectureService;
 import com.example.rels.domain.lecture.service.LectureSurveyService;
 import com.example.rels.domain.lecture.service.LectureTimeValidator;
+import com.example.rels.domain.lecture.service.WeeklySchedule;
 import com.example.rels.domain.user.entity.Role;
 import com.example.rels.domain.user.entity.UserEntity;
 import com.example.rels.domain.user.repository.UserRepository;
@@ -40,10 +41,14 @@ import org.springframework.data.domain.Sort;
 import org.springframework.http.HttpStatus;
 import org.springframework.web.server.ResponseStatusException;
 
+import java.time.DayOfWeek;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.time.LocalTime;
+import java.time.ZoneId;
+import java.util.Arrays;
 import java.util.List;
+import java.util.stream.Collectors;
 import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
@@ -90,10 +95,21 @@ class LectureServiceTest {
 
 	private LectureService lectureService;
 
+	/** 요일과 상관없이 테스트가 돌도록 모든 요일에 개설할 수 있는 주간 일정. 나머지 값은 운영 기본값과 같다. */
+	private static WeeklySchedule scheduleWithCreationDays(String creationDays) {
+		return new WeeklySchedule(creationDays, "THURSDAY 16:20", "FRIDAY 16:20", "MONDAY 16:20", "TUESDAY 19:30", 110, 120);
+	}
+
+	private static final String ALL_DAYS = Arrays.stream(DayOfWeek.values()).map(Enum::name).collect(Collectors.joining(","));
+
 	@BeforeEach
 	void setUp() {
+		lectureService = newService(scheduleWithCreationDays(ALL_DAYS));
+	}
+
+	private LectureService newService(WeeklySchedule weeklySchedule) {
 		lifecycleHandler = new LectureLifecycleHandler(lectureEnrollmentRepository, liveApplicationRepository);
-		lectureService = new LectureService(
+		return new LectureService(
 				lectureRepository,
 				lectureEnrollmentRepository,
 				userRepository,
@@ -105,7 +121,8 @@ class LectureServiceTest {
 				materialStorage,
 				surveyService,
 				lectureLiveService,
-				liveApplicationRepository
+				liveApplicationRepository,
+				weeklySchedule
 		);
 	}
 
@@ -254,7 +271,7 @@ class LectureServiceTest {
 	@Test
 	@DisplayName("정원이 30명을 초과하더라도 생성을 허용한다.")
 	void createLectureAllowsCapacityAboveThirty() {
-		UserEntity creator = TestEntityFactory.createUser("creator@test.com", "creator", "1000000000", Role.USER, 1L);
+		UserEntity creator = TestEntityFactory.createUser("creator@test.com", "creator", "1000000000", Role.ADMIN, 1L);
 
 		LocalDateTime deadline = LocalDateTime.now().plusHours(12);
 		var request = new LectureCreateRequest("title", "description", null, 31, "장소", LocalDate.now().plusDays(1), LocalTime.NOON, deadline, null, Set.of(), null, null, null, null, null, null);
@@ -433,7 +450,7 @@ class LectureServiceTest {
 	@Test
 	@DisplayName("강연 생성 시 진행 시간 120분을 저장한다.")
 	void createLectureStoresTwoHourDuration() {
-		UserEntity creator = TestEntityFactory.createUser("creator@test.com", "creator", "1000000000", Role.USER, 1L);
+		UserEntity creator = TestEntityFactory.createUser("creator@test.com", "creator", "1000000000", Role.ADMIN, 1L);
 		var request = new LectureCreateRequest("title", "description", null, 20, "장소", LocalDate.now().plusDays(1), LocalTime.NOON, LocalDateTime.now().plusHours(12), null, Set.of(), 120, null, null, null, null, null);
 
 		when(userRepository.findById(1L)).thenReturn(Optional.of(creator));
@@ -516,7 +533,7 @@ class LectureServiceTest {
 	@Test
 	@DisplayName("강연을 만들면 학생회 채널로 접수 알림을 발행한다.")
 	void createLecturePublishesSubmittedEvent() {
-		UserEntity creator = TestEntityFactory.createUser("creator@test.com", "creator", "1000000000", Role.USER, 1L);
+		UserEntity creator = TestEntityFactory.createUser("creator@test.com", "creator", "1000000000", Role.ADMIN, 1L);
 		var request = new LectureCreateRequest("title", "description", null, 20, "장소", LocalDate.now().plusDays(1), LocalTime.NOON, LocalDateTime.now().plusHours(12), null, Set.of(), null, null, null, null, null, null);
 
 		when(userRepository.findById(1L)).thenReturn(Optional.of(creator));
@@ -552,7 +569,7 @@ class LectureServiceTest {
 	@Test
 	@DisplayName("강연 생성 시 중점 학년은 정렬하고, 태그는 앞의 #과 공백을 지우고 대소문자 중복을 합친다. C#의 #은 남긴다.")
 	void createLectureStoresTargetGradesAndNormalizedTags() {
-		UserEntity creator = TestEntityFactory.createUser("creator@test.com", "creator", "1000000000", Role.USER, 1L);
+		UserEntity creator = TestEntityFactory.createUser("creator@test.com", "creator", "1000000000", Role.ADMIN, 1L);
 		var request = new LectureCreateRequest("title", "description", null, 20, "장소", LocalDate.now().plusDays(1), LocalTime.NOON, LocalDateTime.now().plusHours(12), null, Set.of(), null,
 				Set.of(3, 2), List.of(" #Spring ", "spring", "백엔드", "  ", "C#"), null, null, null);
 
@@ -660,7 +677,7 @@ class LectureServiceTest {
 	@Test
 	@DisplayName("태그 안의 연속 공백은 하나로 합치고, 길이는 실제 글자 수(이모지 1글자)로 센다.")
 	void createLectureCollapsesSpacesAndCountsCodePoints() {
-		UserEntity creator = TestEntityFactory.createUser("creator@test.com", "creator", "1000000000", Role.USER, 1L);
+		UserEntity creator = TestEntityFactory.createUser("creator@test.com", "creator", "1000000000", Role.ADMIN, 1L);
 		String twentyEmojis = "\uD83D\uDE00".repeat(20);
 		var request = new LectureCreateRequest("title", "description", null, 20, "장소", LocalDate.now().plusDays(1), LocalTime.NOON, LocalDateTime.now().plusHours(12), null, Set.of(), null,
 				null, List.of("Spring  Boot", "spring boot", twentyEmojis), null, null, null);
@@ -677,5 +694,146 @@ class LectureServiceTest {
 		LectureDetailResponse response = lectureService.createLecture(1L, request);
 
 		assertEquals(List.of("Spring Boot", twentyEmojis), response.tags());
+	}
+
+	private void stubSavedLecture() {
+		when(lectureRepository.save(any(LectureEntity.class))).thenAnswer(invocation -> {
+			LectureEntity lecture = invocation.getArgument(0);
+			TestEntityFactory.setId(lecture, 1L);
+			return lecture;
+		});
+		lenient().when(lectureEnrollmentRepository.countByLectureIdAndStatus(eq(1L), any())).thenReturn(0L);
+		lenient().when(lectureEnrollmentRepository.findByLectureIdAndUserId(eq(1L), any())).thenReturn(Optional.empty());
+	}
+
+	/** 정규 릴스 일정을 정해 둔 강연. 승인 마감이 approvalDeadline이고 나머지는 주간 일정 기본값과 같은 간격이다. */
+	private static LectureEntity regularLecture(UserEntity creator, LocalDateTime approvalDeadline) {
+		LectureEntity lecture = TestEntityFactory.createLecture("title", "description", creator, "장소", null, null, null, 20, 1L);
+		LocalDate lectureDate = approvalDeadline.toLocalDate().plusDays(5);
+		lecture.applyWeeklyPlan(approvalDeadline, approvalDeadline, approvalDeadline.plusDays(1),
+				approvalDeadline.plusDays(4), lectureDate.atTime(17, 30),
+				lectureDate, LocalTime.of(19, 30), 110);
+		return lecture;
+	}
+
+	@Test
+	@DisplayName("연사가 만든 강연은 정규 릴스가 되고, 보낸 날짜와 상관없이 주간 고정 일정으로 정해진다.")
+	void createLectureByUserAppliesWeeklySchedule() {
+		UserEntity creator = TestEntityFactory.createUser("creator@test.com", "creator", "1000000000", Role.USER, 1L);
+		var request = new LectureCreateRequest("title", "description", null, 20, "장소", LocalDate.now().plusDays(30), LocalTime.NOON, LocalDateTime.now().plusDays(29), null, Set.of(), 60, null, null, null, null, null);
+		when(userRepository.findById(1L)).thenReturn(Optional.of(creator));
+		stubSavedLecture();
+		LocalDateTime before = LocalDateTime.now(ZoneId.of("Asia/Seoul"));
+
+		LectureDetailResponse response = lectureService.createLecture(1L, request);
+
+		assertEquals("REGULAR", response.lectureType());
+		assertTrue(response.approvalDeadline().isAfter(before));
+		assertEquals(DayOfWeek.THURSDAY, response.approvalDeadline().getDayOfWeek());
+		assertEquals(LocalTime.of(16, 20), response.approvalDeadline().toLocalTime());
+		assertEquals(response.approvalDeadline(), response.applicationOpenAt());
+		assertEquals(response.approvalDeadline().plusDays(1), response.applicationDeadline());
+		assertEquals(response.approvalDeadline().plusDays(4), response.additionalOpenAt());
+		assertEquals(DayOfWeek.TUESDAY, response.lectureDate().getDayOfWeek());
+		assertEquals(response.approvalDeadline().toLocalDate().plusDays(5), response.lectureDate());
+		assertEquals(LocalTime.of(19, 30), response.lectureTime());
+		assertEquals(110, response.durationMinutes());
+		assertEquals(response.lectureDate().atTime(17, 30), response.additionalDeadline());
+	}
+
+	@Test
+	@DisplayName("학생회가 만든 강연은 특별 강연이라 보낸 일정을 그대로 쓴다.")
+	void createLectureByAdminKeepsRequestedSchedule() {
+		UserEntity creator = TestEntityFactory.createUser("admin@test.com", "admin", null, Role.ADMIN, 1L);
+		LocalDate date = LocalDate.now().plusDays(3);
+		LocalDateTime deadline = LocalDateTime.now(ZoneId.of("Asia/Seoul")).plusDays(1);
+		var request = new LectureCreateRequest("title", "description", null, 20, "장소", date, LocalTime.NOON, deadline, null, Set.of(), 120, null, null, null, null, null);
+		when(userRepository.findById(1L)).thenReturn(Optional.of(creator));
+		stubSavedLecture();
+
+		LectureDetailResponse response = lectureService.createLecture(1L, request);
+
+		assertEquals("SPECIAL", response.lectureType());
+		assertEquals(date, response.lectureDate());
+		assertEquals(LocalTime.NOON, response.lectureTime());
+		assertEquals(deadline, response.applicationDeadline());
+		assertEquals(120, response.durationMinutes());
+		assertNull(response.approvalDeadline());
+	}
+
+	@Test
+	@DisplayName("특별 강연은 날짜·시간·신청 마감 중 하나라도 없으면 거절한다.")
+	void createLectureByAdminRequiresSchedule() {
+		UserEntity creator = TestEntityFactory.createUser("admin@test.com", "admin", null, Role.ADMIN, 1L);
+		var request = new LectureCreateRequest("title", "description", null, 20, "장소", null, LocalTime.NOON, LocalDateTime.now().plusDays(1), null, Set.of(), null, null, null, null, null, null);
+		when(userRepository.findById(1L)).thenReturn(Optional.of(creator));
+
+		var exception = assertThrows(ResponseStatusException.class, () -> lectureService.createLecture(1L, request));
+
+		assertEquals(HttpStatus.BAD_REQUEST, exception.getStatusCode());
+		verify(lectureRepository, never()).save(any());
+	}
+
+	@Test
+	@DisplayName("개설 가능 요일이 아니면 정규 릴스를 만들 수 없다.")
+	void createLectureRejectsOutsideCreationDays() {
+		DayOfWeek today = LocalDate.now(ZoneId.of("Asia/Seoul")).getDayOfWeek();
+		String otherDays = Arrays.stream(DayOfWeek.values()).filter(day -> day != today).map(Enum::name).collect(Collectors.joining(","));
+		LectureService service = newService(scheduleWithCreationDays(otherDays));
+		UserEntity creator = TestEntityFactory.createUser("creator@test.com", "creator", "1000000000", Role.USER, 1L);
+		var request = new LectureCreateRequest("title", "description", null, 20, "장소", null, null, null, null, Set.of(), null, null, null, null, null, null);
+		when(userRepository.findById(1L)).thenReturn(Optional.of(creator));
+
+		var exception = assertThrows(ResponseStatusException.class, () -> service.createLecture(1L, request));
+
+		assertEquals(HttpStatus.BAD_REQUEST, exception.getStatusCode());
+		verify(lectureRepository, never()).save(any());
+	}
+
+	@Test
+	@DisplayName("정규 릴스를 수정해도 날짜·신청 시각·진행 시간은 바뀌지 않는다.")
+	void updateRegularLectureKeepsSchedule() {
+		UserEntity creator = TestEntityFactory.createUser("creator@test.com", "creator", "1000000000", Role.USER, 1L);
+		LectureEntity lecture = regularLecture(creator, LocalDateTime.of(2030, 1, 3, 16, 20));
+		LocalDate lectureDate = lecture.getLectureDate();
+		LocalDateTime deadline = lecture.getApplicationDeadline();
+		var request = new LectureUpdateRequest("new title", "description", null, 20, "새 장소", LocalDate.of(2030, 2, 1), LocalTime.NOON, LocalDateTime.of(2030, 1, 31, 12, 0), LocalDateTime.of(2030, 1, 30, 12, 0), Set.of(), 60, null, null, null, null, null);
+		when(lectureRepository.findByIdForUpdate(1L)).thenReturn(Optional.of(lecture));
+		lenient().when(lectureEnrollmentRepository.countByLectureIdAndStatus(eq(1L), any())).thenReturn(0L);
+		lenient().when(lectureEnrollmentRepository.findByLectureIdAndUserId(eq(1L), any())).thenReturn(Optional.empty());
+
+		LectureDetailResponse response = lectureService.updateLecture(1L, 1L, Role.USER, request);
+
+		assertEquals("new title", response.title());
+		assertEquals("새 장소", response.lectureLocation());
+		assertEquals(lectureDate, response.lectureDate());
+		assertEquals(LocalTime.of(19, 30), response.lectureTime());
+		assertEquals(deadline, response.applicationDeadline());
+		assertEquals(110, response.durationMinutes());
+	}
+
+	@Test
+	@DisplayName("정규 릴스는 승인 마감이 지나면 승인할 수 없다.")
+	void updateLectureApprovalRejectsAfterApprovalDeadline() {
+		UserEntity creator = TestEntityFactory.createUser("creator@test.com", "creator", "1000000000", Role.USER, 1L);
+		LectureEntity lecture = regularLecture(creator, LocalDateTime.now(ZoneId.of("Asia/Seoul")).minusMinutes(1));
+		lecture.updateApprovalStatus(ApprovalStatus.PENDING, null);
+		when(lectureRepository.findByIdForUpdate(1L)).thenReturn(Optional.of(lecture));
+
+		var exception = assertThrows(ResponseStatusException.class,
+				() -> lectureService.updateLectureApproval(1L, Role.ADMIN, new LectureApprovalRequest(ApprovalStatus.APPROVED, null)));
+
+		assertEquals(HttpStatus.BAD_REQUEST, exception.getStatusCode());
+		assertEquals(ApprovalStatus.PENDING, lecture.getApprovalStatus());
+	}
+
+	@Test
+	@DisplayName("승인 마감(EXPIRED) 상태는 학생회가 직접 지정할 수 없다.")
+	void updateLectureApprovalRejectsExpiredRequest() {
+		var exception = assertThrows(ResponseStatusException.class,
+				() -> lectureService.updateLectureApproval(1L, Role.ADMIN, new LectureApprovalRequest(ApprovalStatus.EXPIRED, null)));
+
+		assertEquals(HttpStatus.BAD_REQUEST, exception.getStatusCode());
+		verify(lectureRepository, never()).findByIdForUpdate(any());
 	}
 }
