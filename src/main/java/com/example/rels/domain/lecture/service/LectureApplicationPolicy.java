@@ -14,6 +14,7 @@ import com.example.rels.domain.lecture.entity.ApprovalStatus;
 import com.example.rels.domain.lecture.entity.LectureEntity;
 import com.example.rels.domain.lecture.repository.LectureEnrollmentRepository;
 import com.example.rels.domain.lecture.repository.LectureLiveApplicationRepository;
+import com.example.rels.domain.user.repository.UserRepository;
 
 /**
  * 신청 단계와 신청 가능 여부를 정한다. 좌석 신청과 라이브 신청이 같은 규칙을 쓴다.
@@ -30,13 +31,16 @@ public class LectureApplicationPolicy {
 	private final LectureTimeValidator timeValidator;
 	private final LectureEnrollmentRepository lectureEnrollmentRepository;
 	private final LectureLiveApplicationRepository liveApplicationRepository;
+	private final UserRepository userRepository;
 
 	public LectureApplicationPolicy(LectureTimeValidator timeValidator,
 									LectureEnrollmentRepository lectureEnrollmentRepository,
-									LectureLiveApplicationRepository liveApplicationRepository) {
+									LectureLiveApplicationRepository liveApplicationRepository,
+									UserRepository userRepository) {
 		this.timeValidator = timeValidator;
 		this.lectureEnrollmentRepository = lectureEnrollmentRepository;
 		this.liveApplicationRepository = liveApplicationRepository;
+		this.userRepository = userRepository;
 	}
 
 	public ApplicationPhase resolvePhase(LectureEntity lecture, LocalDateTime now) {
@@ -90,6 +94,9 @@ public class LectureApplicationPolicy {
 	/**
 	 * 같은 시간대 다른 강연에 좌석(확정·대기)이나 라이브를 이미 신청했으면 막는다.
 	 * 같은 날 신청한 강연만 불러와 시작~종료 시각이 겹치는지 본다.
+	 *
+	 * 신청 트랜잭션은 그 강연 행만 잠그므로, 같은 학생이 겹치는 두 강연에 동시에 신청하면 둘 다 통과할 수 있다.
+	 * 그래서 확인 전에 사용자 행을 잠가 한 학생의 신청을 차례로 처리한다. 잠금 순서는 항상 강연 → 사용자라 교착되지 않는다.
 	 */
 	public void validateNoTimeConflict(LectureEntity lecture, Long userId) {
 		LocalDateTime start = lecture.getLectureStartDateTime();
@@ -97,6 +104,7 @@ public class LectureApplicationPolicy {
 		if (start == null) {
 			return;
 		}
+		userRepository.findByIdForUpdate(userId);
 		boolean overlaps = Stream.concat(
 						lectureEnrollmentRepository.findOtherLecturesOnDate(userId, lecture.getId(), lecture.getLectureDate()).stream(),
 						liveApplicationRepository.findOtherLecturesOnDate(userId, lecture.getId(), lecture.getLectureDate()).stream())

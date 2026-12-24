@@ -99,8 +99,6 @@ import java.util.Locale;
 			Integer totalCapacity = liveOnly ? null : request.totalCapacity();
 			validateLectureCapacityRules(capacityByGrade, totalCapacity);
 			validateLocation(request.lectureLocation(), liveOnly);
-			timeValidator.validateApplicationDeadline(request.lectureDate(), request.lectureTime(), request.applicationDeadline());
-			timeValidator.validateApplicationOpenAt(request.applicationOpenAt(), request.applicationDeadline());
 			validateDurationMinutes(request.durationMinutes());
 			List<String> tags = normalizeTags(request.tags());
 			validateTargetGradesWithCapacity(request.targetGrades(), capacityByGrade);
@@ -110,7 +108,10 @@ import java.util.Locale;
 			// 학생회가 열면 특별 강연(일정 직접 지정), 그 밖의 사람이 열면 정규 릴스(주간 고정 일정)다.
 			boolean special = creator.getRole() == Role.ADMIN;
 			if (special) {
+				// 일정 값은 특별 강연에서만 쓰므로 여기서만 검사한다. 정규 릴스는 보내도 무시한다.
 				validateSpecialSchedule(request.lectureDate(), request.lectureTime(), request.applicationDeadline());
+				timeValidator.validateApplicationDeadline(request.lectureDate(), request.lectureTime(), request.applicationDeadline());
+				timeValidator.validateApplicationOpenAt(request.applicationOpenAt(), request.applicationDeadline());
 				if (!request.applicationDeadline().isAfter(now)) {
 					throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "신청 마감 시각은 현재보다 미래여야 합니다.");
 				}
@@ -213,8 +214,6 @@ import java.util.Locale;
 		@Transactional
 		public LectureDetailResponse updateLecture(Long lectureId, Long userId, Role userRole, LectureUpdateRequest request) {
 			validateLectureCapacityRules(request.capacityByGrade(), request.totalCapacity());
-			timeValidator.validateApplicationDeadline(request.lectureDate(), request.lectureTime(), request.applicationDeadline());
-			timeValidator.validateApplicationOpenAt(request.applicationOpenAt(), request.applicationDeadline());
 			validateDurationMinutes(request.durationMinutes());
 			List<String> tags = request.tags() == null ? null : normalizeTags(request.tags());
 	
@@ -231,6 +230,8 @@ import java.util.Locale;
 			boolean regular = lecture.isRegular();
 			if (!regular) {
 				validateSpecialSchedule(request.lectureDate(), request.lectureTime(), request.applicationDeadline());
+				timeValidator.validateApplicationDeadline(request.lectureDate(), request.lectureTime(), request.applicationDeadline());
+				timeValidator.validateApplicationOpenAt(request.applicationOpenAt(), request.applicationDeadline());
 				validateApplicationOpenAtChange(lecture, request.applicationOpenAt());
 				validateDurationChange(lecture, request.durationMinutes());
 			}
