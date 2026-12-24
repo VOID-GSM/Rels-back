@@ -61,7 +61,7 @@ class LectureLiveApplicationServiceTest {
 	void setUp() {
 		service = new LectureLiveApplicationService(new LectureAccessValidator(lectureRepository),
 				liveApplicationRepository, lectureEnrollmentRepository, userRepository,
-				new LectureApplicationPolicy(new LectureTimeValidator(), lectureEnrollmentRepository, liveApplicationRepository),
+				new LectureApplicationPolicy(new LectureTimeValidator(), lectureEnrollmentRepository, liveApplicationRepository, userRepository),
 				new LectureLifecycleHandler(lectureEnrollmentRepository, liveApplicationRepository));
 		speaker = TestEntityFactory.createUser("speaker@test.com", "연사", "3108", Role.USER, 1L);
 		student = TestEntityFactory.createUser("student@test.com", "학생", "1101", Role.USER, 2L);

@@ -124,7 +124,7 @@ class LectureServiceTest {
 				lectureLiveService,
 				liveApplicationRepository,
 				weeklySchedule,
-				new LectureApplicationPolicy(new LectureTimeValidator(), lectureEnrollmentRepository, liveApplicationRepository)
+				new LectureApplicationPolicy(new LectureTimeValidator(), lectureEnrollmentRepository, liveApplicationRepository, userRepository)
 		);
 	}
 
@@ -381,7 +381,6 @@ class LectureServiceTest {
 		LocalDateTime deadline = LocalDateTime.now().plusHours(12);
 		LectureUpdateRequest request = new LectureUpdateRequest("updated title", "updated description", null, 20, "updated 장소", LocalDate.now().plusDays(2), LocalTime.NOON, deadline, null, Set.of(), null, null, null, null, null, null, null);
 
-		doNothing().when(timeValidator).validateApplicationDeadline(any(), any(), any());
 		when(lectureRepository.findByIdForUpdate(1L)).thenReturn(Optional.of(lecture));
 
 		var exception = assertThrows(ResponseStatusException.class, () -> lectureService.updateLecture(1L, 2L, Role.USER, request));

@@ -75,9 +75,9 @@ class LectureEnrollmentServiceTest {
                 lifecycleHandler,
                 accessValidator,
                 liveApplicationRepository,
-                new LectureApplicationPolicy(new LectureTimeValidator(), lectureEnrollmentRepository, liveApplicationRepository)
+                new LectureApplicationPolicy(new LectureTimeValidator(), lectureEnrollmentRepository, liveApplicationRepository, userRepository)
         );
-        lectureStatusScheduler = new LectureStatusScheduler(lectureRepository, lectureEnrollmentRepository, lifecycleHandler);
+        lectureStatusScheduler = new LectureStatusScheduler(lectureRepository, lectureEnrollmentRepository, liveApplicationRepository, lifecycleHandler);
 
         LectureEnrollmentEntity savedMock = mock(LectureEnrollmentEntity.class);
         lenient().when(savedMock.getRequestedAt()).thenReturn(LocalDateTime.now());

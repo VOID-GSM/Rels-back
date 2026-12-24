@@ -31,6 +31,7 @@ import com.example.rels.domain.lecture.service.LectureAccessValidator;
 import com.example.rels.domain.lecture.service.LectureApplicationPolicy;
 import com.example.rels.domain.lecture.service.LectureEnrollmentService;
 import com.example.rels.domain.lecture.service.LectureLifecycleHandler;
+import com.example.rels.domain.lecture.service.LectureStatusScheduler;
 import com.example.rels.domain.lecture.service.LectureTimeValidator;
 import com.example.rels.domain.user.entity.Role;
 import com.example.rels.domain.user.entity.UserEntity;
@@ -65,7 +66,7 @@ class LectureApplicationPolicyTest {
 
 	@BeforeEach
 	void setUp() {
-		policy = new LectureApplicationPolicy(new LectureTimeValidator(), lectureEnrollmentRepository, liveApplicationRepository);
+		policy = new LectureApplicationPolicy(new LectureTimeValidator(), lectureEnrollmentRepository, liveApplicationRepository, userRepository);
 		lifecycleHandler = new LectureLifecycleHandler(lectureEnrollmentRepository, liveApplicationRepository);
 		creator = TestEntityFactory.createUser("creator@test.com", "creator", "1000000000", Role.USER, 1L);
 	}
@@ -168,6 +169,22 @@ class LectureApplicationPolicyTest {
 		lifecycleHandler.refreshLectureLifecycle(lecture, now.plusHours(1), 3);
 
 		assertEquals(LectureStatus.CONFIRMED, lecture.getStatus());
+	}
+
+	@Test
+	@DisplayName("승인 마감이 지난 승인 대기 정규 릴스는 상태 동기화 때 EXPIRED가 되고, 마감 전이면 그대로다.")
+	void statusSyncExpiresPendingRegularLectureAfterApprovalDeadline() {
+		LectureEntity lecture = regularLecture(false);
+		lecture.updateApprovalStatus(ApprovalStatus.PENDING, null);
+		when(lectureRepository.findAllByStatusNot(LectureStatus.CLOSE)).thenReturn(List.of(lecture));
+		LectureStatusScheduler scheduler = new LectureStatusScheduler(lectureRepository, lectureEnrollmentRepository,
+				liveApplicationRepository, lifecycleHandler);
+
+		scheduler.syncLectureStatuses(APPROVAL.minusMinutes(1));
+		assertEquals(ApprovalStatus.PENDING, lecture.getApprovalStatus());
+
+		scheduler.syncLectureStatuses(APPROVAL);
+		assertEquals(ApprovalStatus.EXPIRED, lecture.getApprovalStatus());
 	}
 
 	@Test
