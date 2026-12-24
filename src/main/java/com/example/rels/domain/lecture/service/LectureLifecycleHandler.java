@@ -58,9 +58,10 @@ public class LectureLifecycleHandler {
             return;
         }
 
+        // 특별 강연은 마감 뒤 학년 구분 없이 올리고, 정규 릴스는 추가 모집 때도 학년별 정원을 지킨다.
         Map<Integer, Integer> capacityByGrade = lecture.getCapacityByGrade();
         boolean useGradeCapacity = capacityByGrade != null && !capacityByGrade.isEmpty()
-                && !isAfterApplicationDeadline(lecture, now);
+                && (lecture.isRegular() || !isAfterApplicationDeadline(lecture, now));
 
         if (!useGradeCapacity) {
             promote(waiting.get(0));
@@ -95,8 +96,27 @@ public class LectureLifecycleHandler {
         refreshLectureLifecycle(lecture, now, enrolledCount);
     }
 
+    /**
+     * 상태를 다시 계산해 반영한다. 아직 확정 전이면 좌석 확정자와 라이브 신청자를 합쳐 10명이 됐는지 보고,
+     * 됐으면 확정 시각을 남긴다. 확정은 한 번 되면 인원이 줄어도 풀리지 않는다.
+     */
     public void refreshLectureLifecycle(LectureEntity lecture, LocalDateTime now, long enrolledCount) {
+        markConfirmedIfReached(lecture, now, enrolledCount);
         lecture.setStatus(resolveStatus(lecture, now, enrolledCount));
+    }
+
+    private void markConfirmedIfReached(LectureEntity lecture, LocalDateTime now, long enrolledCount) {
+        if (lecture.isConfirmed() || lecture.getId() == null || lecture.getApprovalStatus() != ApprovalStatus.APPROVED) {
+            return;
+        }
+        LocalDateTime start = lecture.getLectureStartDateTime();
+        if (start != null && !now.isBefore(start)) {
+            return;
+        }
+        long headcount = enrolledCount + liveApplicationRepository.countByLectureId(lecture.getId());
+        if (headcount >= CONFIRM_THRESHOLD) {
+            lecture.markConfirmed(now);
+        }
     }
 
     /**
@@ -117,13 +137,17 @@ public class LectureLifecycleHandler {
             return lecture.getStatus();
         }
 
+        // 한 번 확정된 강연(confirmedAt)은 인원이 줄어도 확정을 유지한다.
+        // 라이브 신청자까지 센 확정은 쓰기 경로(refreshLectureLifecycle)가 confirmedAt으로 남긴다.
+        boolean confirmed = lecture.isConfirmed() || enrolledCount >= CONFIRM_THRESHOLD;
+
         // 3. 신청 마감 기한이 지난 경우
         if (lecture.getApplicationDeadline() != null && now.isAfter(lecture.getApplicationDeadline())) {
-            return enrolledCount >= CONFIRM_THRESHOLD ? LectureStatus.CONFIRMED : LectureStatus.UNCONFIRMED;
+            return confirmed ? LectureStatus.CONFIRMED : LectureStatus.UNCONFIRMED;
         }
 
-        // 4. 승인 상태이고 마감 기한 전인 경우: 10명 이상이면 확정(CONFIRMED), 아니면 모집 중(OPEN)
-        return enrolledCount >= CONFIRM_THRESHOLD ? LectureStatus.CONFIRMED : LectureStatus.OPEN;
+        // 4. 승인 상태이고 마감 기한 전인 경우: 확정이면 CONFIRMED, 아니면 모집 중(OPEN)
+        return confirmed ? LectureStatus.CONFIRMED : LectureStatus.OPEN;
     }
 
     public int resolveTotalCapacity(LectureEntity lecture) {
