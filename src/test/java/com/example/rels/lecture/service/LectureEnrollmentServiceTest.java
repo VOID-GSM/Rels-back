@@ -11,6 +11,7 @@ import com.example.rels.domain.lecture.repository.LectureEnrollmentRepository;
 import com.example.rels.domain.lecture.repository.LectureLiveApplicationRepository;
 import com.example.rels.domain.lecture.repository.LectureRepository;
 import com.example.rels.domain.lecture.service.LectureAccessValidator;
+import com.example.rels.domain.lecture.service.LectureApplicationPolicy;
 import com.example.rels.domain.lecture.service.LectureEnrollmentService;
 import com.example.rels.domain.lecture.service.LectureLifecycleHandler;
 import com.example.rels.domain.lecture.service.LectureStatusScheduler;
@@ -73,9 +74,10 @@ class LectureEnrollmentServiceTest {
                 timeValidator,
                 lifecycleHandler,
                 accessValidator,
-                liveApplicationRepository
+                liveApplicationRepository,
+                new LectureApplicationPolicy(new LectureTimeValidator(), lectureEnrollmentRepository, liveApplicationRepository, userRepository)
         );
-        lectureStatusScheduler = new LectureStatusScheduler(lectureRepository, lectureEnrollmentRepository, lifecycleHandler);
+        lectureStatusScheduler = new LectureStatusScheduler(lectureRepository, lectureEnrollmentRepository, liveApplicationRepository, lifecycleHandler);
 
         LectureEnrollmentEntity savedMock = mock(LectureEnrollmentEntity.class);
         lenient().when(savedMock.getRequestedAt()).thenReturn(LocalDateTime.now());

@@ -34,15 +34,21 @@ public class LectureLiveApplicationService {
 	private final LectureLiveApplicationRepository liveApplicationRepository;
 	private final LectureEnrollmentRepository lectureEnrollmentRepository;
 	private final UserRepository userRepository;
+	private final LectureApplicationPolicy applicationPolicy;
+	private final LectureLifecycleHandler lifecycleHandler;
 
 	public LectureLiveApplicationService(LectureAccessValidator accessValidator,
 										 LectureLiveApplicationRepository liveApplicationRepository,
 										 LectureEnrollmentRepository lectureEnrollmentRepository,
-										 UserRepository userRepository) {
+										 UserRepository userRepository,
+										 LectureApplicationPolicy applicationPolicy,
+										 LectureLifecycleHandler lifecycleHandler) {
 		this.accessValidator = accessValidator;
 		this.liveApplicationRepository = liveApplicationRepository;
 		this.lectureEnrollmentRepository = lectureEnrollmentRepository;
 		this.userRepository = userRepository;
+		this.applicationPolicy = applicationPolicy;
+		this.lifecycleHandler = lifecycleHandler;
 	}
 
 	/** 강연에 락을 걸어 좌석 신청과 동시에 들어와도 한쪽으로만 처리되게 한다. */
@@ -50,6 +56,9 @@ public class LectureLiveApplicationService {
 	public void apply(Long lectureId, Long userId, Role role) {
 		LectureEntity lecture = accessValidator.requireLectureForUpdate(lectureId);
 		validateOpen(lecture);
+		LocalDateTime now = SchoolTime.now();
+		// 라이브 신청도 개설 인원(10명)에 들어가서 정규 릴스는 좌석과 같은 기간에만 받는다.
+		applicationPolicy.requireRegularWindowOpen(lecture, now, "라이브 신청");
 		if (lecture.isSpeaker(userId) || role == Role.ADMIN) {
 			throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "연사와 학생회는 라이브 신청 없이 볼 수 있습니다.");
 		}
@@ -65,17 +74,22 @@ public class LectureLiveApplicationService {
 		if (liveApplicationRepository.existsByLectureIdAndUserId(lectureId, userId)) {
 			throw new ResponseStatusException(HttpStatus.CONFLICT, "이미 라이브 신청을 했습니다.");
 		}
+		applicationPolicy.validateNoTimeConflict(lecture, userId);
 		UserEntity user = userRepository.findById(userId)
 				.orElseThrow(() -> new ResponseStatusException(HttpStatus.UNAUTHORIZED, "사용자를 찾을 수 없습니다."));
 		liveApplicationRepository.save(new LectureLiveApplicationEntity(lecture, user));
+		// 라이브 신청으로 10명이 찼을 수 있어 확정 여부를 다시 본다.
+		lifecycleHandler.refreshLectureLifecycle(lecture, now);
 	}
 
 	@Transactional
 	public void cancel(Long lectureId, Long userId) {
 		LectureEntity lecture = accessValidator.requireLectureForUpdate(lectureId);
-		if (!SchoolTime.now().isBefore(lecture.getLectureEndDateTime())) {
+		LocalDateTime now = SchoolTime.now();
+		if (!now.isBefore(lecture.getLectureEndDateTime())) {
 			throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "강연이 끝나 라이브 신청을 취소할 수 없습니다.");
 		}
+		applicationPolicy.requireRegularWindowOpen(lecture, now, "라이브 신청 취소");
 		LectureLiveApplicationEntity application = liveApplicationRepository.findByLectureIdAndUserId(lectureId, userId)
 				.orElseThrow(() -> new ResponseStatusException(HttpStatus.BAD_REQUEST,
 						"라이브 신청 내역이 없습니다. 좌석이 확정된 경우는 좌석 신청을 취소해 주세요."));

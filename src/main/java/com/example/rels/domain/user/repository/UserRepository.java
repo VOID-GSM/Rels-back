@@ -5,6 +5,7 @@ import java.util.Optional;
 
 import org.springframework.data.domain.Pageable;
 import org.springframework.data.jpa.repository.JpaRepository;
+import org.springframework.data.jpa.repository.Lock;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 
@@ -12,7 +13,14 @@ import com.example.rels.domain.user.entity.OAuthProvider;
 import com.example.rels.domain.user.entity.SignupStatus;
 import com.example.rels.domain.user.entity.UserEntity;
 
+import jakarta.persistence.LockModeType;
+
 public interface UserRepository extends JpaRepository<UserEntity, Long> {
+
+	/** 한 사용자의 신청을 차례로 처리하려고 사용자 행을 잠근다(같은 시간대 중복 신청 확인용). */
+	@Lock(LockModeType.PESSIMISTIC_WRITE)
+	@Query("select u from UserEntity u where u.id = :userId")
+	Optional<UserEntity> findByIdForUpdate(@Param("userId") Long userId);
 
 	Optional<UserEntity> findByEmail(String email);
 

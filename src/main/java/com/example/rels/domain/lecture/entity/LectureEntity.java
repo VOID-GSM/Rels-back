@@ -164,6 +164,32 @@ public class LectureEntity {
 	@Column(name = "approved_at")
 	private LocalDateTime approvedAt;
 
+	/** 강연 종류. 이 컬럼이 생기기 전 강연은 비어 있어 SPECIAL(기존 방식)로 본다. */
+	@Enumerated(EnumType.STRING)
+	@Column(name = "lecture_type", length = 20)
+	private LectureType lectureType;
+
+	/* 정규 릴스 주간 일정(학교 시각). 개설할 때 WeeklySchedule로 정해지고 바뀌지 않는다. 특별 강연은 비어 있다. */
+	@Column(name = "approval_deadline")
+	private LocalDateTime approvalDeadline;
+
+	@Column(name = "additional_open_at")
+	private LocalDateTime additionalOpenAt;
+
+	@Column(name = "additional_deadline")
+	private LocalDateTime additionalDeadline;
+
+	/** 라이브로만 하는 강연인지. 장소·좌석 없이 라이브 신청만 받는다. 컬럼 추가 전 강연은 null이라 아닌 것으로 본다. */
+	@Column(name = "live_only")
+	private Boolean liveOnly;
+
+	/**
+	 * 개설이 확정된 시각(좌석 확정 + 라이브 신청이 10명에 처음 닿은 때). 한 번 확정되면 인원이 줄어도 확정을 유지한다.
+	 * 컬럼 추가 전 강연은 비어 있고, 상태 동기화 때 인원이 10명 이상이면 채워진다.
+	 */
+	@Column(name = "confirmed_at")
+	private LocalDateTime confirmedAt;
+
 	protected LectureEntity() {
 	}
 
@@ -436,5 +462,67 @@ public class LectureEntity {
 
 	public void open() {
 		this.status = LectureStatus.OPEN;
+	}
+
+	public LectureType getLectureType() {
+		return lectureType == null ? LectureType.SPECIAL : lectureType;
+	}
+
+	public boolean isRegular() {
+		return getLectureType() == LectureType.REGULAR;
+	}
+
+	public void markSpecial() {
+		this.lectureType = LectureType.SPECIAL;
+	}
+
+	/**
+	 * 정규 릴스로 정하고 주간 일정을 넣는다. 1차 신청 시작·마감은 기존 신청 시작·마감 컬럼에 넣어서
+	 * 신청 시작 알림과 1차 명단 알림이 기존 로직 그대로 동작하게 한다.
+	 */
+	public void applyWeeklyPlan(LocalDateTime approvalDeadline, LocalDateTime firstOpenAt, LocalDateTime firstDeadline,
+								LocalDateTime additionalOpenAt, LocalDateTime additionalDeadline,
+								LocalDate lectureDate, LocalTime lectureTime, int durationMinutes) {
+		this.lectureType = LectureType.REGULAR;
+		this.approvalDeadline = approvalDeadline;
+		this.applicationOpenAt = firstOpenAt;
+		this.applicationDeadline = firstDeadline;
+		this.additionalOpenAt = additionalOpenAt;
+		this.additionalDeadline = additionalDeadline;
+		this.lectureDate = lectureDate;
+		this.lectureTime = lectureTime;
+		this.durationMinutes = durationMinutes;
+	}
+
+	public LocalDateTime getApprovalDeadline() {
+		return approvalDeadline;
+	}
+
+	public LocalDateTime getAdditionalOpenAt() {
+		return additionalOpenAt;
+	}
+
+	public LocalDateTime getAdditionalDeadline() {
+		return additionalDeadline;
+	}
+
+	public boolean isLiveOnly() {
+		return Boolean.TRUE.equals(liveOnly);
+	}
+
+	public void updateLiveOnly(boolean liveOnly) {
+		this.liveOnly = liveOnly;
+	}
+
+	public boolean isConfirmed() {
+		return confirmedAt != null;
+	}
+
+	public LocalDateTime getConfirmedAt() {
+		return confirmedAt;
+	}
+
+	public void markConfirmed(LocalDateTime at) {
+		this.confirmedAt = at;
 	}
 }

@@ -34,6 +34,17 @@ public record LectureSummaryResponse(
 		LocalDateTime lectureEndDateTime,
 		List<Integer> targetGrades,
 		List<String> tags,
-		String liveMode
+		String liveMode,
+		// REGULAR(정규 릴스) 또는 SPECIAL(특별 강연). 아래 세 시각은 정규 릴스만 있고 특별 강연은 null이다.
+		String lectureType,
+		LocalDateTime approvalDeadline,
+		LocalDateTime additionalOpenAt,
+		LocalDateTime additionalDeadline,
+		// 신청 단계: BEFORE_OPEN / FIRST / LOCKED / ADDITIONAL / CLOSED
+		String applicationPhase,
+		// 개설 확정 여부. 한 번 확정되면 인원이 줄어도 true다.
+		boolean confirmed,
+		// 라이브 전용 강연이면 true. 좌석 신청 없이 라이브 신청만 받는다.
+		boolean liveOnly
 ) {
 }

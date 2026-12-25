@@ -32,19 +32,22 @@ public class LectureEnrollmentService {
 	private final LectureLifecycleHandler lifecycleHandler;
 	private final LectureAccessValidator accessValidator;
 	private final LectureLiveApplicationRepository liveApplicationRepository;
+	private final LectureApplicationPolicy applicationPolicy;
 
 	public LectureEnrollmentService(LectureEnrollmentRepository lectureEnrollmentRepository,
 									UserRepository userRepository,
 									LectureTimeValidator timeValidator,
 									LectureLifecycleHandler lifecycleHandler,
 									LectureAccessValidator accessValidator,
-									LectureLiveApplicationRepository liveApplicationRepository) {
+									LectureLiveApplicationRepository liveApplicationRepository,
+									LectureApplicationPolicy applicationPolicy) {
 		this.lectureEnrollmentRepository = lectureEnrollmentRepository;
 		this.userRepository = userRepository;
 		this.timeValidator = timeValidator;
 		this.lifecycleHandler = lifecycleHandler;
 		this.accessValidator = accessValidator;
 		this.liveApplicationRepository = liveApplicationRepository;
+		this.applicationPolicy = applicationPolicy;
 	}
 
 	@Transactional
@@ -53,11 +56,16 @@ public class LectureEnrollmentService {
 		if (lecture.getApprovalStatus() != ApprovalStatus.APPROVED) {
 			throw new ResponseStatusException(HttpStatus.FORBIDDEN, "승인된 강연만 수강 신청할 수 있습니다.");
 		}
+		if (lecture.isLiveOnly()) {
+			throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "라이브 전용 강연은 라이브 신청만 받습니다.");
+		}
 
 		LocalDateTime now = SchoolTime.now();
 
 		timeValidator.validateApplicationOpen(lecture, now);
-		boolean isAfterApplicationDeadline = isAfterApplicationDeadline(lecture, now);
+		applicationPolicy.requireRegularWindowOpen(lecture, now, "신청");
+		// 특별 강연은 마감 뒤 신청을 대기로 받는다. 정규 릴스는 신청 기간 밖이면 위에서 막혀서 여기 오지 않는다.
+		boolean isAfterApplicationDeadline = !lecture.isRegular() && isAfterApplicationDeadline(lecture, now);
 
 		lifecycleHandler.refreshLectureLifecycle(lecture, now);
 		if (lecture.getStatus() == LectureStatus.CLOSE) {
@@ -80,6 +88,7 @@ public class LectureEnrollmentService {
 				.ifPresent(existing -> {
 					throw new ResponseStatusException(HttpStatus.CONFLICT, "이미 신청한 강의입니다.");
 				});
+		applicationPolicy.validateNoTimeConflict(lecture, userId);
 
 		long enrolledCount = lectureEnrollmentRepository.countByLectureIdAndStatus(lectureId, EnrollmentStatus.ENROLLED);
 		long waitingCount = lectureEnrollmentRepository.countByLectureIdAndStatus(lectureId, EnrollmentStatus.WAITING);
@@ -136,7 +145,10 @@ public class LectureEnrollmentService {
 
 		EnrollmentStatus canceledStatus = enrollment.getStatus();
 
-		if (canceledStatus == EnrollmentStatus.ENROLLED && isAfterApplicationDeadline(lecture, now)) {
+		if (lecture.isRegular()) {
+			// 정규 릴스는 1차·추가 모집 기간에만 취소할 수 있다(대기 취소도 같다).
+			applicationPolicy.requireRegularWindowOpen(lecture, now, "신청 취소");
+		} else if (canceledStatus == EnrollmentStatus.ENROLLED && isAfterApplicationDeadline(lecture, now)) {
 			throw new ResponseStatusException(HttpStatus.FORBIDDEN, "신청 마감 후에는 확정된 신청을 취소할 수 없습니다.");
 		}
 
@@ -145,7 +157,7 @@ public class LectureEnrollmentService {
 
 	/**
 	 * 학생회가 다른 사람의 신청을 지운다. 본인 취소와 달리 마감 뒤에도 확정된 신청을 뺄 수 있다.
-	 * 대기 자동 승급 규칙은 본인 취소와 같다(마감 전에만 올린다).
+	 * 대기 자동 승급 규칙은 본인 취소와 같다(특별 강연은 마감 전, 정규 릴스는 1차·추가 모집 기간에만 올린다).
 	 */
 	@Transactional
 	public EnrollmentResponse cancelEnrollmentByAdmin(Long lectureId, Long enrollmentUserId, Role currentUserRole) {
@@ -165,7 +177,7 @@ public class LectureEnrollmentService {
 		lectureEnrollmentRepository.delete(enrollment);
 		lectureEnrollmentRepository.flush();
 
-		if (canceledStatus == EnrollmentStatus.ENROLLED && !isAfterApplicationDeadline(lecture, now)) {
+		if (canceledStatus == EnrollmentStatus.ENROLLED && canPromoteWaiting(lecture, now)) {
 			lifecycleHandler.promoteFirstWaitingUser(lecture, now);
 		}
 
@@ -175,6 +187,12 @@ public class LectureEnrollmentService {
 		lifecycleHandler.refreshLectureLifecycle(lecture, now, enrolledCount);
 
 		return new EnrollmentResponse(lecture.getId(), "CANCELED", enrolledCount, waitingCount, null);
+	}
+
+	private boolean canPromoteWaiting(LectureEntity lecture, LocalDateTime now) {
+		return lecture.isRegular()
+				? applicationPolicy.isRegularWindowOpen(lecture, now)
+				: !isAfterApplicationDeadline(lecture, now);
 	}
 
 	private long countEnrolledInGrade(Long lectureId, Integer grade) {

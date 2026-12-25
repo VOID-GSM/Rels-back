@@ -39,7 +39,9 @@ public record DiscordEvent(
 			String location,
 			LocalDate lectureDate,
 			LocalTime lectureTime,
-			LocalDateTime applicationDeadline
+			LocalDateTime applicationDeadline,
+			// 라이브 전용 강연이면 true. 봇은 장소 칸에 "라이브"를 찍는다.
+			boolean liveOnly
 	) {
 	}
 
