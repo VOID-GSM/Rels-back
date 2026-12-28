@@ -39,6 +39,8 @@ class LiveKitClientTest {
 		assertEquals(true, video.get("roomJoin"));
 		assertEquals(false, video.get("canPublish"));
 		assertEquals(true, video.get("canSubscribe"));
+		// 이모티콘 반응(데이터 메시지)은 시청자도 보낼 수 있다.
+		assertEquals(true, video.get("canPublishData"));
 	}
 
 	@Test
