@@ -29,6 +29,7 @@ import com.example.rels.domain.lecture.repository.LectureLiveApplicationReposito
 import com.example.rels.domain.lecture.repository.LectureRepository;
 import com.example.rels.domain.lecture.service.LectureAccessValidator;
 import com.example.rels.domain.lecture.service.LectureApplicationPolicy;
+import com.example.rels.domain.lecture.service.LectureDiscordEvents;
 import com.example.rels.domain.lecture.service.LectureEnrollmentService;
 import com.example.rels.domain.lecture.service.LectureLifecycleHandler;
 import com.example.rels.domain.lecture.service.LectureStatusScheduler;
@@ -36,6 +37,7 @@ import com.example.rels.domain.lecture.service.LectureTimeValidator;
 import com.example.rels.domain.user.entity.Role;
 import com.example.rels.domain.user.entity.UserEntity;
 import com.example.rels.domain.user.repository.UserRepository;
+import com.example.rels.global.discord.DiscordEventType;
 
 /** 정규 릴스 주간 일정의 신청 단계·신청 기간·시간 겹침·개설 확정 규칙. */
 @ExtendWith(MockitoExtension.class)
@@ -59,6 +61,9 @@ class LectureApplicationPolicyTest {
 
 	@Mock
 	private UserRepository userRepository;
+
+	@Mock
+	private LectureDiscordEvents discordEvents;
 
 	private LectureApplicationPolicy policy;
 	private LectureLifecycleHandler lifecycleHandler;
@@ -172,19 +177,24 @@ class LectureApplicationPolicyTest {
 	}
 
 	@Test
-	@DisplayName("승인 마감이 지난 승인 대기 정규 릴스는 상태 동기화 때 EXPIRED가 되고, 마감 전이면 그대로다.")
+	@DisplayName("승인 마감이 지난 승인 대기 정규 릴스는 상태 동기화 때 EXPIRED가 되고 연사에게 미개설 알림을 보낸다. 마감 전이면 그대로다.")
 	void statusSyncExpiresPendingRegularLectureAfterApprovalDeadline() {
 		LectureEntity lecture = regularLecture(false);
 		lecture.updateApprovalStatus(ApprovalStatus.PENDING, null);
 		when(lectureRepository.findAllByStatusNot(LectureStatus.CLOSE)).thenReturn(List.of(lecture));
 		LectureStatusScheduler scheduler = new LectureStatusScheduler(lectureRepository, lectureEnrollmentRepository,
-				liveApplicationRepository, lifecycleHandler);
+				liveApplicationRepository, lifecycleHandler, discordEvents);
 
 		scheduler.syncLectureStatuses(APPROVAL.minusMinutes(1));
 		assertEquals(ApprovalStatus.PENDING, lecture.getApprovalStatus());
+		verify(discordEvents, never()).publish(any(), any());
 
 		scheduler.syncLectureStatuses(APPROVAL);
 		assertEquals(ApprovalStatus.EXPIRED, lecture.getApprovalStatus());
+		verify(discordEvents).publish(DiscordEventType.LECTURE_NOT_OPENED, lecture);
+
+		scheduler.syncLectureStatuses(APPROVAL.plusMinutes(1));
+		verify(discordEvents, times(1)).publish(DiscordEventType.LECTURE_NOT_OPENED, lecture);
 	}
 
 	@Test
