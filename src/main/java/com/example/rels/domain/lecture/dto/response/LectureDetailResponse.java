@@ -52,7 +52,9 @@ public record LectureDetailResponse(
 		// 개설 확정 여부. 한 번 확정되면 인원이 줄어도 true다.
 		boolean confirmed,
 		// 라이브 전용 강연이면 true. 좌석 신청 없이 라이브 신청만 받는다.
-		boolean liveOnly
+		boolean liveOnly,
+		// 사설 강연에서 내 라이브 신청이 개설자 수락을 기다리는 중이면 true. 수락되면 myLiveApplied가 true가 된다.
+		boolean myLiveRequested
 ) {
 }
 

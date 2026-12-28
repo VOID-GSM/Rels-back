@@ -64,6 +64,11 @@ public class LectureDiscordScheduler {
 		}
 		List<LectureEntity> lectures = lectureRepository.findAllByApprovalStatusAndEndedNotifiedAtIsNull(ApprovalStatus.APPROVED);
 		for (LectureEntity lecture : lectures) {
+			if (lecture.isPrivate()) {
+				// 사설 강연은 개설 공지만 하고 일정 알림·명단·소감 요청은 보내지 않는다. 다시 보지 않도록 끝난 것으로 남긴다.
+				lecture.markEndedNotified(now);
+				continue;
+			}
 			notifyApplicationOpened(lecture, now);
 			notifyConfirmed(lecture, now);
 			notifyRoster(lecture, now);

@@ -37,6 +37,8 @@ public record LectureCreateRequest(
 		List<@Valid @NotNull SurveyQuestionRequest> surveyQuestions,
 		LiveMode liveMode,
 		// 라이브로만 하는 강연이면 true. 장소·정원 없이 라이브 신청만 받는다. 비우면 false.
-		Boolean liveOnly
+		Boolean liveOnly,
+		// 사설 강연이면 true. 누구나 승인 없이 열고, 일정(날짜·시간·신청 시작·마감)은 직접 정하며 신청은 개설자가 수락한다.
+		Boolean privateLecture
 ) {
 }

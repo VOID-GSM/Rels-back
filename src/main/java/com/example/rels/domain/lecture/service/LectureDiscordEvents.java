@@ -150,7 +150,8 @@ public class LectureDiscordEvents {
 	 * 없으면 학년별 정원 중 신청할 수 있는(정원 1명 이상) 학년만 태그하고, 학년별 정원도 없으면 빈 목록(봇이 전 학년 태그)이다.
 	 */
 	private List<Integer> gradesToNotify(LectureEntity lecture) {
-		if (!lecture.getTargetGrades().isEmpty()) {
+		// 사설 강연은 개설자가 고른 중점 학년만 태그한다. 고르지 않았으면 빈 목록(봇이 태그 없이 올림)이다.
+		if (!lecture.getTargetGrades().isEmpty() || lecture.isPrivate()) {
 			return lecture.getTargetGrades();
 		}
 		return lecture.getCapacityByGrade().entrySet().stream()

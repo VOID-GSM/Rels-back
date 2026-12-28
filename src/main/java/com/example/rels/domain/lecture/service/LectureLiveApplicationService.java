@@ -71,13 +71,21 @@ public class LectureLiveApplicationService {
 		if (seatStatus == EnrollmentStatus.WAITING) {
 			throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "좌석 대기 중에는 라이브 신청을 할 수 없습니다. 대기를 취소한 뒤 신청해 주세요.");
 		}
+		if (seatStatus == EnrollmentStatus.REQUESTED) {
+			throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "좌석 신청이 수락 대기 중이라 라이브 신청을 할 수 없습니다. 좌석 신청을 취소한 뒤 신청해 주세요.");
+		}
 		if (liveApplicationRepository.existsByLectureIdAndUserId(lectureId, userId)) {
 			throw new ResponseStatusException(HttpStatus.CONFLICT, "이미 라이브 신청을 했습니다.");
 		}
 		applicationPolicy.validateNoTimeConflict(lecture, userId);
 		UserEntity user = userRepository.findById(userId)
 				.orElseThrow(() -> new ResponseStatusException(HttpStatus.UNAUTHORIZED, "사용자를 찾을 수 없습니다."));
-		liveApplicationRepository.save(new LectureLiveApplicationEntity(lecture, user));
+		LectureLiveApplicationEntity application = new LectureLiveApplicationEntity(lecture, user);
+		if (lecture.isPrivate()) {
+			// 사설 강연은 라이브 신청도 개설자가 수락해야 볼 수 있다.
+			application.markAwaitingApproval();
+		}
+		liveApplicationRepository.save(application);
 		// 라이브 전용 강연은 라이브 신청 10명이 개설 기준이라 확정 여부를 다시 본다.
 		lifecycleHandler.refreshLectureLifecycle(lecture, now);
 	}
