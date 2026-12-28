@@ -64,6 +64,7 @@ public class LectureEnrollmentService {
 
 		timeValidator.validateApplicationOpen(lecture, now);
 		applicationPolicy.requireRegularWindowOpen(lecture, now, "신청");
+		applicationPolicy.requirePrivateBeforeDeadline(lecture, now, "신청");
 		// 특별 강연은 마감 뒤 신청을 대기로 받는다. 정규 릴스는 신청 기간 밖이면 위에서 막혀서 여기 오지 않는다.
 		boolean isAfterApplicationDeadline = !lecture.isRegular() && isAfterApplicationDeadline(lecture, now);
 

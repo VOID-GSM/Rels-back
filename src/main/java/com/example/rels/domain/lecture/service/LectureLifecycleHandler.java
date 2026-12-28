@@ -117,14 +117,24 @@ public class LectureLifecycleHandler {
     }
 
     private void markConfirmedIfReached(LectureEntity lecture, LocalDateTime now, long enrolledCount, Long liveCount) {
-        if (lecture.isConfirmed() || lecture.getId() == null || lecture.getApprovalStatus() != ApprovalStatus.APPROVED) {
+        if (lecture.getId() == null || lecture.getApprovalStatus() != ApprovalStatus.APPROVED) {
             return;
         }
         LocalDateTime start = lecture.getLectureStartDateTime();
         if (start != null && !now.isBefore(start)) {
             return;
         }
-        if (countHeadcount(lecture, enrolledCount, liveCount) >= confirmThreshold(lecture)) {
+        if (lecture.isPrivate()) {
+            // 사설 강연은 "0명만 아니면 열림"이라, 수락된 사람이 모두 취소해 0명이 되면 다시 미확정으로 돌린다.
+            boolean reached = countHeadcount(lecture, enrolledCount, liveCount) >= PRIVATE_CONFIRM_THRESHOLD;
+            if (reached && !lecture.isConfirmed()) {
+                lecture.markConfirmed(now);
+            } else if (!reached && lecture.isConfirmed()) {
+                lecture.markConfirmed(null);
+            }
+            return;
+        }
+        if (!lecture.isConfirmed() && countHeadcount(lecture, enrolledCount, liveCount) >= confirmThreshold(lecture)) {
             lecture.markConfirmed(now);
         }
     }

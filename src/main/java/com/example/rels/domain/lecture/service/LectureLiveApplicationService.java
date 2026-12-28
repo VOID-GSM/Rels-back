@@ -59,6 +59,7 @@ public class LectureLiveApplicationService {
 		LocalDateTime now = SchoolTime.now();
 		// 정규 릴스는 라이브 신청도 좌석과 같은 기간(1차·추가 모집)에만 받는다.
 		applicationPolicy.requireRegularWindowOpen(lecture, now, "라이브 신청");
+		applicationPolicy.requirePrivateBeforeDeadline(lecture, now, "라이브 신청");
 		if (lecture.isSpeaker(userId) || role == Role.ADMIN) {
 			throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "연사와 학생회는 라이브 신청 없이 볼 수 있습니다.");
 		}
@@ -102,6 +103,10 @@ public class LectureLiveApplicationService {
 				.orElseThrow(() -> new ResponseStatusException(HttpStatus.BAD_REQUEST,
 						"라이브 신청 내역이 없습니다. 좌석이 확정된 경우는 좌석 신청을 취소해 주세요."));
 		liveApplicationRepository.delete(application);
+		if (lecture.isPrivate()) {
+			// 사설 강연은 수락된 사람이 0명이 되면 다시 미확정이라 확정 여부를 다시 본다.
+			lifecycleHandler.refreshLectureLifecycle(lecture, now);
+		}
 	}
 
 	/** 연사와 학생회만 본다. 좌석 확정자를 먼저, 그다음 라이브 신청자를 신청 순으로 보여 준다. */

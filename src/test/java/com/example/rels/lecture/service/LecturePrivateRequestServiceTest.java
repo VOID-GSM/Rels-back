@@ -104,6 +104,37 @@ class LecturePrivateRequestServiceTest {
 	}
 
 	@Test
+	@DisplayName("사설 강연은 신청 마감이 지나면 좌석 신청을 받지 않는다.")
+	void enrollPrivateLectureRejectsAfterDeadline() {
+		LocalDateTime start = lecture.getLectureStartDateTime();
+		LectureEntity closed = TestEntityFactory.createLecture("사설", "description", creator, "홈베이스",
+				start.toLocalDate(), start.toLocalTime(), LocalDateTime.now(ZoneId.of("Asia/Seoul")).minusMinutes(1), 1, 12L);
+		closed.markPrivate();
+		closed.updateApplicationOpenAt(LocalDateTime.now(ZoneId.of("Asia/Seoul")).minusDays(1));
+		when(lectureRepository.findByIdForUpdate(12L)).thenReturn(Optional.of(closed));
+		LectureEnrollmentService enrollmentService = new LectureEnrollmentService(lectureEnrollmentRepository, userRepository,
+				new LectureTimeValidator(), lifecycleHandler, accessValidator, liveApplicationRepository,
+				new LectureApplicationPolicy(new LectureTimeValidator(), lectureEnrollmentRepository, liveApplicationRepository, userRepository));
+
+		var exception = assertThrows(ResponseStatusException.class, () -> enrollmentService.enroll(12L, 2L));
+
+		assertEquals(HttpStatus.FORBIDDEN, exception.getStatusCode());
+		verify(lectureEnrollmentRepository, never()).save(any());
+	}
+
+	@Test
+	@DisplayName("사설 강연은 수락된 사람이 모두 취소해 0명이 되면 다시 미확정이 된다.")
+	void privateLectureUnconfirmsWhenNobodyLeft() {
+		LocalDateTime now = LocalDateTime.now(ZoneId.of("Asia/Seoul"));
+		lecture.markConfirmed(now.minusHours(1));
+
+		lifecycleHandler.refreshLectureLifecycle(lecture, now, 0);
+
+		assertFalse(lecture.isConfirmed());
+		assertEquals(LectureStatus.OPEN, lecture.getStatus());
+	}
+
+	@Test
 	@DisplayName("사설 강연 라이브 신청은 수락 전까지 대기로 저장된다.")
 	void livePrivateLectureIsAwaitingApproval() {
 		when(lectureEnrollmentRepository.findByLectureIdAndUserId(10L, 2L)).thenReturn(Optional.empty());
