@@ -1,5 +1,6 @@
 package com.example.rels.domain.lecture.repository;
 
+import java.time.LocalDate;
 import java.util.Collection;
 import java.util.List;
 import java.util.Optional;
@@ -13,6 +14,7 @@ import org.springframework.data.repository.query.Param;
 
 import com.example.rels.domain.lecture.entity.EnrollmentStatus;
 import com.example.rels.domain.lecture.entity.LectureEnrollmentEntity;
+import com.example.rels.domain.lecture.entity.LectureEntity;
 
 import jakarta.persistence.LockModeType;
 
@@ -67,4 +69,16 @@ public interface LectureEnrollmentRepository extends JpaRepository<LectureEnroll
           order by e.requestedAt asc
           """)
 	List<LectureEnrollmentEntity> findAllByUserId(@Param("userId") Long userId);
+
+	/** 같은 날 이 학생이 좌석 신청(확정·대기)한 다른 강연. 시간이 겹치는지 보려고 쓴다. */
+	@Query("""
+          select e.lecture
+          from LectureEnrollmentEntity e
+          where e.user.id = :userId
+            and e.lecture.id <> :lectureId
+            and e.lecture.lectureDate = :lectureDate
+          """)
+	List<LectureEntity> findOtherLecturesOnDate(@Param("userId") Long userId,
+												@Param("lectureId") Long lectureId,
+												@Param("lectureDate") LocalDate lectureDate);
 }

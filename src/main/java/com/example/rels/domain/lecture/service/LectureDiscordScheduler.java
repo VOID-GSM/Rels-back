@@ -67,6 +67,8 @@ public class LectureDiscordScheduler {
 			notifyApplicationOpened(lecture, now);
 			notifyConfirmed(lecture, now);
 			notifyRoster(lecture, now);
+			notifyAdditionalRecruitmentOpened(lecture, now);
+			notifySecondRoster(lecture, now);
 			notifyReminder(lecture, now);
 			notifyEnded(lecture, now);
 		}
@@ -112,7 +114,63 @@ public class LectureDiscordScheduler {
 		}
 		if (lecture.getStatus() == LectureStatus.CONFIRMED && !hasStarted(lecture, now)) {
 			discordEvents.publishWithRoster(DiscordEventType.APPLICATION_CLOSED, lecture);
+			// 2차 명단에서 추가·빠진 인원을 계산하려고 보낸 명단을 남긴다.
+			lecture.saveFirstRoster(discordEvents.currentRoster(lecture));
 			lecture.markRosterNotified(now);
+		}
+	}
+
+	/**
+	 * 정규 릴스: 추가 모집이 열리면(월 16:20) 1차 인원과 추가 모집 오픈을 알린다. 개설 확정된 강연만 추가 모집을 연다.
+	 */
+	void notifyAdditionalRecruitmentOpened(LectureEntity lecture, LocalDateTime now) {
+		LocalDateTime openAt = lecture.getAdditionalOpenAt();
+		if (!lecture.isRegular() || lecture.getAdditionalOpenNotifiedAt() != null || openAt == null || now.isBefore(openAt)) {
+			return;
+		}
+		if (lecture.isConfirmed() && !isLate(openAt, now)) {
+			discordEvents.publishAdditionalRecruitmentOpened(lecture);
+		}
+		lecture.markAdditionalOpenNotified(now);
+	}
+
+	/**
+	 * 정규 릴스: 추가 모집이 끝나면(강연 2시간 전) 담당 선생님께 2차 명단을 보낸다.
+	 * 명단은 출결 처리에 필요해서 늦어도 강연 시작 전이면 보낸다.
+	 */
+	void notifySecondRoster(LectureEntity lecture, LocalDateTime now) {
+		LocalDateTime deadline = lecture.getAdditionalDeadline();
+		if (!lecture.isRegular() || lecture.getSecondRosterNotifiedAt() != null || deadline == null || now.isBefore(deadline)) {
+			return;
+		}
+		if (lecture.isConfirmed() && !hasStarted(lecture, now)) {
+			discordEvents.publishSecondRoster(lecture);
+		}
+		lecture.markSecondRosterNotified(now);
+	}
+
+	/**
+	 * 정규 릴스 승인 마감(목 16:20) 전, 아직 승인·거절되지 않은 강연을 학생회 채널에 다시 알린다.
+	 * 기본은 목요일 12시부터 16시까지 매시 정각이다. 거절 사유가 있는 강연은 이미 처리한 것으로 보고 뺀다.
+	 */
+	@Scheduled(cron = "${rels.discord.approval-reminder-cron:0 0 12-16 * * THU}", zone = "Asia/Seoul")
+	@Transactional(readOnly = true)
+	public void remindPendingApprovals() {
+		remindPendingApprovals(SchoolTime.now());
+	}
+
+	@Transactional(readOnly = true)
+	public void remindPendingApprovals(LocalDateTime now) {
+		if (!botClient.isEnabled()) {
+			return;
+		}
+		List<LectureEntity> pending = lectureRepository.findAllByApprovalStatusOrderByCreatedAtAsc(ApprovalStatus.PENDING).stream()
+				.filter(LectureEntity::isRegular)
+				.filter(lecture -> lecture.getRejectionReason() == null)
+				.filter(lecture -> lecture.getApprovalDeadline() != null && now.isBefore(lecture.getApprovalDeadline()))
+				.toList();
+		if (!pending.isEmpty()) {
+			discordEvents.publishApprovalReminder(pending);
 		}
 	}
 

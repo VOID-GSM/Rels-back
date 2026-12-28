@@ -11,7 +11,9 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
+import java.time.LocalDate;
 import java.time.LocalDateTime;
+import java.time.LocalTime;
 import java.util.List;
 
 import org.junit.jupiter.api.DisplayName;
@@ -205,5 +207,88 @@ class LectureDiscordSchedulerTest {
 
         verify(discordEvents, never()).publish(eq(DiscordEventType.LECTURE_ENDED), any());
         assertNotNull(lecture.getEndedNotifiedAt());
+    }
+
+    /** 정규 릴스: 목 16:20 승인 마감·1차 오픈, 금 16:20 1차 마감, 월 16:20~화 17:30 추가 모집, 화 19:30 강연 */
+    private static final LocalDateTime APPROVAL = LocalDateTime.of(2026, 12, 3, 16, 20);
+    private static final LocalDateTime ADDITIONAL_OPEN = APPROVAL.plusDays(4);
+    private static final LocalDateTime ADDITIONAL_DEADLINE = LocalDateTime.of(2026, 12, 8, 17, 30);
+
+    private LectureEntity regularLecture(boolean confirmed) {
+        LectureEntity lecture = TestEntityFactory.createLecture("title", "description", creator, "컴플렉스존",
+                null, null, null, 20, 1L);
+        lecture.applyWeeklyPlan(APPROVAL, APPROVAL, APPROVAL.plusDays(1), ADDITIONAL_OPEN, ADDITIONAL_DEADLINE,
+                LocalDate.of(2026, 12, 8), LocalTime.of(19, 30), 110);
+        if (confirmed) {
+            lecture.markConfirmed(APPROVAL.plusHours(1));
+        }
+        lecture.setStatus(confirmed ? LectureStatus.CONFIRMED : LectureStatus.UNCONFIRMED);
+        return lecture;
+    }
+
+    @Test
+    @DisplayName("정규 릴스는 추가 모집이 열리면 한 번만 추가 모집 오픈을 알린다")
+    void notifiesAdditionalRecruitmentOpenedOnce() {
+        LectureEntity lecture = regularLecture(true);
+        given(lecture);
+
+        LectureDiscordScheduler scheduler = scheduler();
+        scheduler.notifyLectureEvents(ADDITIONAL_OPEN.minusMinutes(1));
+        verify(discordEvents, never()).publishAdditionalRecruitmentOpened(any());
+
+        scheduler.notifyLectureEvents(ADDITIONAL_OPEN);
+        scheduler.notifyLectureEvents(ADDITIONAL_OPEN.plusMinutes(1));
+        verify(discordEvents, times(1)).publishAdditionalRecruitmentOpened(same(lecture));
+    }
+
+    @Test
+    @DisplayName("1차에서 확정되지 않은 정규 릴스는 추가 모집 알림과 2차 명단을 보내지 않는다")
+    void skipsAdditionalNotificationsForUnconfirmedRegularLecture() {
+        LectureEntity lecture = regularLecture(false);
+        given(lecture);
+
+        scheduler().notifyLectureEvents(ADDITIONAL_DEADLINE);
+
+        verify(discordEvents, never()).publishAdditionalRecruitmentOpened(any());
+        verify(discordEvents, never()).publishSecondRoster(any());
+        assertNotNull(lecture.getSecondRosterNotifiedAt());
+    }
+
+    @Test
+    @DisplayName("정규 릴스는 추가 모집 마감 때 2차 명단을 보내고, 1차 명단을 보낼 때 그 명단을 남긴다")
+    void sendsSecondRosterAtAdditionalDeadline() {
+        LectureEntity lecture = regularLecture(true);
+        given(lecture);
+
+        LectureDiscordScheduler scheduler = scheduler();
+        scheduler.notifyLectureEvents(APPROVAL.plusDays(1));
+        verify(discordEvents).currentRoster(same(lecture));
+        verify(discordEvents, never()).publishSecondRoster(any());
+
+        scheduler.notifyLectureEvents(ADDITIONAL_DEADLINE);
+        verify(discordEvents).publishSecondRoster(same(lecture));
+    }
+
+    @Test
+    @DisplayName("승인 마감 전 미처리 정규 릴스만 모아 재알림하고, 거절했거나 마감이 지난 강연은 뺀다")
+    void remindsOnlyUnhandledRegularLecturesBeforeDeadline() {
+        LectureEntity pending = regularLecture(false);
+        ReflectionTestUtils.setField(pending, "approvalStatus", ApprovalStatus.PENDING);
+        LectureEntity rejected = regularLecture(false);
+        ReflectionTestUtils.setField(rejected, "approvalStatus", ApprovalStatus.PENDING);
+        ReflectionTestUtils.setField(rejected, "rejectionReason", "장소 확인 필요");
+        LectureEntity special = TestEntityFactory.createLecture("special", "description", creator, "컴플렉스존",
+                LECTURE_START.toLocalDate(), LECTURE_START.toLocalTime(), DEADLINE, 20, 2L);
+        ReflectionTestUtils.setField(special, "approvalStatus", ApprovalStatus.PENDING);
+        when(botClient.isEnabled()).thenReturn(true);
+        when(lectureRepository.findAllByApprovalStatusOrderByCreatedAtAsc(ApprovalStatus.PENDING))
+                .thenReturn(List.of(pending, rejected, special));
+
+        LectureDiscordScheduler scheduler = scheduler();
+        scheduler.remindPendingApprovals(APPROVAL.minusHours(4));
+        verify(discordEvents).publishApprovalReminder(List.of(pending));
+
+        scheduler.remindPendingApprovals(APPROVAL);
+        verify(discordEvents, times(1)).publishApprovalReminder(any());
     }
 }

@@ -45,6 +45,10 @@ public interface LectureRepository extends JpaRepository<LectureEntity, Long> {
 	/** 자동 종료 대상을 찾으려고 라이브가 켜진 강연만 가져온다. */
 	List<LectureEntity> findAllByLiveOnTrue();
 
+	/** 승인 마감 재알림용: 승인 상태별 강연을 개설 순으로. 알림에 연사 이름이 들어가서 연사까지 불러온다. */
+	@EntityGraph(attributePaths = {"creator", "speakers"})
+	List<LectureEntity> findAllByApprovalStatusOrderByCreatedAtAsc(ApprovalStatus approvalStatus);
+
 	/** 디스코드 알림 스케줄러용: 승인됐고 종료 알림까지 끝나지 않은 강연 */
 	List<LectureEntity> findAllByApprovalStatusAndEndedNotifiedAtIsNull(ApprovalStatus approvalStatus);
 }
