@@ -190,6 +190,18 @@ public class LectureEntity {
 	@Column(name = "confirmed_at")
 	private LocalDateTime confirmedAt;
 
+	/* 정규 릴스 디스코드 알림을 보낸(또는 보내지 않고 넘긴) 시각. */
+	@Column(name = "additional_open_notified_at")
+	private LocalDateTime additionalOpenNotifiedAt;
+
+	@Column(name = "second_roster_notified_at")
+	private LocalDateTime secondRosterNotifiedAt;
+
+	/** 1차 명단을 보낼 때의 현장·라이브 명단. 2차 명단의 추가·빠진 인원 계산에 쓴다. */
+	@ElementCollection
+	@CollectionTable(name = "lecture_first_roster", joinColumns = @JoinColumn(name = "lecture_id"))
+	private List<RosterEntry> firstRoster = new ArrayList<>();
+
 	protected LectureEntity() {
 	}
 
@@ -524,5 +536,33 @@ public class LectureEntity {
 
 	public void markConfirmed(LocalDateTime at) {
 		this.confirmedAt = at;
+	}
+
+	public LocalDateTime getAdditionalOpenNotifiedAt() {
+		return additionalOpenNotifiedAt;
+	}
+
+	public void markAdditionalOpenNotified(LocalDateTime at) {
+		this.additionalOpenNotifiedAt = at;
+	}
+
+	public LocalDateTime getSecondRosterNotifiedAt() {
+		return secondRosterNotifiedAt;
+	}
+
+	public void markSecondRosterNotified(LocalDateTime at) {
+		this.secondRosterNotifiedAt = at;
+	}
+
+	public List<RosterEntry> getFirstRoster() {
+		return firstRoster == null ? List.of() : List.copyOf(firstRoster);
+	}
+
+	public void saveFirstRoster(List<RosterEntry> roster) {
+		if (this.firstRoster == null) {
+			this.firstRoster = new ArrayList<>();
+		}
+		this.firstRoster.clear();
+		this.firstRoster.addAll(roster);
 	}
 }
