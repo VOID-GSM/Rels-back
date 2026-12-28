@@ -97,8 +97,9 @@ public class LectureLifecycleHandler {
     }
 
     /**
-     * 상태를 다시 계산해 반영한다. 아직 확정 전이면 좌석 확정자와 라이브 신청자를 합쳐 10명이 됐는지 보고,
-     * 됐으면 확정 시각을 남긴다. 확정은 한 번 되면 인원이 줄어도 풀리지 않는다.
+     * 상태를 다시 계산해 반영한다. 아직 확정 전이면 개설 인원이 10명이 됐는지 보고, 됐으면 확정 시각을 남긴다.
+     * 개설 인원은 현장(좌석 확정) 인원이다. 라이브는 장소 제한이 없어 세지 않고, 라이브 전용 강연만 라이브 신청 인원으로 센다.
+     * 확정은 한 번 되면 인원이 줄어도 풀리지 않는다.
      */
     public void refreshLectureLifecycle(LectureEntity lecture, LocalDateTime now, long enrolledCount) {
         refreshLectureLifecycle(lecture, now, enrolledCount, null);
@@ -106,7 +107,7 @@ public class LectureLifecycleHandler {
 
     /**
      * 라이브 신청 수를 이미 알고 있을 때 쓴다. 여러 강연을 한 번에 동기화하는 스케줄러가 한 쿼리로 센 값을 넘긴다.
-     * liveCount가 null이면 필요할 때 직접 센다.
+     * liveCount가 null이면 라이브 전용 강연일 때만 직접 센다.
      */
     public void refreshLectureLifecycle(LectureEntity lecture, LocalDateTime now, long enrolledCount, Long liveCount) {
         markConfirmedIfReached(lecture, now, enrolledCount, liveCount);
@@ -121,10 +122,17 @@ public class LectureLifecycleHandler {
         if (start != null && !now.isBefore(start)) {
             return;
         }
-        long lives = liveCount != null ? liveCount : liveApplicationRepository.countByLectureId(lecture.getId());
-        if (enrolledCount + lives >= CONFIRM_THRESHOLD) {
+        if (countHeadcount(lecture, enrolledCount, liveCount) >= CONFIRM_THRESHOLD) {
             lecture.markConfirmed(now);
         }
+    }
+
+    /** 개설 기준 인원. 라이브 전용 강연은 라이브 신청 인원, 그 밖에는 현장(좌석 확정) 인원이다. */
+    private long countHeadcount(LectureEntity lecture, long enrolledCount, Long liveCount) {
+        if (!lecture.isLiveOnly()) {
+            return enrolledCount;
+        }
+        return liveCount != null ? liveCount : liveApplicationRepository.countByLectureId(lecture.getId());
     }
 
     /**
@@ -146,8 +154,8 @@ public class LectureLifecycleHandler {
         }
 
         // 한 번 확정된 강연(confirmedAt)은 인원이 줄어도 확정을 유지한다.
-        // 라이브 신청자까지 센 확정은 쓰기 경로(refreshLectureLifecycle)가 confirmedAt으로 남긴다.
-        boolean confirmed = lecture.isConfirmed() || enrolledCount >= CONFIRM_THRESHOLD;
+        // 라이브 전용 강연의 확정(라이브 신청 10명)은 쓰기 경로(refreshLectureLifecycle)가 confirmedAt으로 남긴다.
+        boolean confirmed = lecture.isConfirmed() || (!lecture.isLiveOnly() && enrolledCount >= CONFIRM_THRESHOLD);
 
         // 3. 신청 마감 기한이 지난 경우
         if (lecture.getApplicationDeadline() != null && now.isAfter(lecture.getApplicationDeadline())) {

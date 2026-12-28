@@ -160,19 +160,37 @@ class LectureApplicationPolicyTest {
 	}
 
 	@Test
-	@DisplayName("라이브 신청자도 개설 인원에 들어가고, 한 번 확정되면 인원이 줄어도 확정을 유지한다.")
-	void confirmationCountsLiveApplicantsAndSticks() {
+	@DisplayName("개설 인원은 현장(좌석 확정)만 세고, 한 번 확정되면 인원이 줄어도 확정을 유지한다.")
+	void confirmationCountsOnlySeatsAndSticks() {
 		LectureEntity lecture = regularLecture(false);
 		LocalDateTime now = APPROVAL.plusHours(1);
-		when(liveApplicationRepository.countByLectureId(1L)).thenReturn(4L);
 
-		lifecycleHandler.refreshLectureLifecycle(lecture, now, 6);
+		lifecycleHandler.refreshLectureLifecycle(lecture, now, 9, 30L);
+		assertFalse(lecture.isConfirmed());
+		assertEquals(LectureStatus.OPEN, lecture.getStatus());
 
+		lifecycleHandler.refreshLectureLifecycle(lecture, now, 10);
 		assertTrue(lecture.isConfirmed());
 		assertEquals(LectureStatus.CONFIRMED, lecture.getStatus());
 
 		lifecycleHandler.refreshLectureLifecycle(lecture, now.plusHours(1), 3);
+		assertEquals(LectureStatus.CONFIRMED, lecture.getStatus());
+		verify(liveApplicationRepository, never()).countByLectureId(any());
+	}
 
+	@Test
+	@DisplayName("라이브 전용 강연은 라이브 신청 10명이면 개설 확정된다.")
+	void liveOnlyLectureConfirmsByLiveApplicants() {
+		LectureEntity lecture = regularLecture(false);
+		lecture.updateLiveOnly(true);
+		LocalDateTime now = APPROVAL.plusHours(1);
+		when(liveApplicationRepository.countByLectureId(1L)).thenReturn(9L, 10L);
+
+		lifecycleHandler.refreshLectureLifecycle(lecture, now, 0);
+		assertFalse(lecture.isConfirmed());
+
+		lifecycleHandler.refreshLectureLifecycle(lecture, now, 0);
+		assertTrue(lecture.isConfirmed());
 		assertEquals(LectureStatus.CONFIRMED, lecture.getStatus());
 	}
 
