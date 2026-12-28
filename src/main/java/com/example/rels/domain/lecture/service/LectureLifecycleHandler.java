@@ -20,6 +20,8 @@ import com.example.rels.domain.lecture.repository.LectureLiveApplicationReposito
 public class LectureLifecycleHandler {
 
     private static final long CONFIRM_THRESHOLD = 10;
+    /** 사설 강연은 수락된 사람이 1명이라도 있으면 열린다. */
+    private static final long PRIVATE_CONFIRM_THRESHOLD = 1;
     private final LectureEnrollmentRepository lectureEnrollmentRepository;
     private final LectureLiveApplicationRepository liveApplicationRepository;
 
@@ -122,17 +124,26 @@ public class LectureLifecycleHandler {
         if (start != null && !now.isBefore(start)) {
             return;
         }
-        if (countHeadcount(lecture, enrolledCount, liveCount) >= CONFIRM_THRESHOLD) {
+        if (countHeadcount(lecture, enrolledCount, liveCount) >= confirmThreshold(lecture)) {
             lecture.markConfirmed(now);
         }
     }
 
-    /** 개설 기준 인원. 라이브 전용 강연은 라이브 신청 인원, 그 밖에는 현장(좌석 확정) 인원이다. */
+    private long confirmThreshold(LectureEntity lecture) {
+        return lecture.isPrivate() ? PRIVATE_CONFIRM_THRESHOLD : CONFIRM_THRESHOLD;
+    }
+
+    /**
+     * 개설 기준 인원.
+     * 정규·특별 강연은 현장(좌석 확정) 인원이고, 라이브 전용이면 수락된 라이브 신청 인원이다.
+     * 사설 강연은 수락된 사람(좌석 확정 + 수락된 라이브) 전부다.
+     */
     private long countHeadcount(LectureEntity lecture, long enrolledCount, Long liveCount) {
-        if (!lecture.isLiveOnly()) {
+        if (!lecture.isLiveOnly() && !lecture.isPrivate()) {
             return enrolledCount;
         }
-        return liveCount != null ? liveCount : liveApplicationRepository.countByLectureId(lecture.getId());
+        long lives = liveCount != null ? liveCount : liveApplicationRepository.countApprovedByLectureId(lecture.getId());
+        return lecture.isLiveOnly() ? lives : enrolledCount + lives;
     }
 
     /**
@@ -155,7 +166,7 @@ public class LectureLifecycleHandler {
 
         // 한 번 확정된 강연(confirmedAt)은 인원이 줄어도 확정을 유지한다.
         // 라이브 전용 강연의 확정(라이브 신청 10명)은 쓰기 경로(refreshLectureLifecycle)가 confirmedAt으로 남긴다.
-        boolean confirmed = lecture.isConfirmed() || (!lecture.isLiveOnly() && enrolledCount >= CONFIRM_THRESHOLD);
+        boolean confirmed = lecture.isConfirmed() || (!lecture.isLiveOnly() && enrolledCount >= confirmThreshold(lecture));
 
         // 3. 신청 마감 기한이 지난 경우
         if (lecture.getApplicationDeadline() != null && now.isAfter(lecture.getApplicationDeadline())) {
