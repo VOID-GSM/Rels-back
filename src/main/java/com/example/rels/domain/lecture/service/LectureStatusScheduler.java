@@ -18,6 +18,7 @@ import com.example.rels.domain.lecture.repository.LectureEnrollmentRepository;
 import com.example.rels.domain.lecture.repository.LectureLiveApplicationCountProjection;
 import com.example.rels.domain.lecture.repository.LectureLiveApplicationRepository;
 import com.example.rels.domain.lecture.repository.LectureRepository;
+import com.example.rels.global.discord.DiscordEventType;
 
 @Component
 public class LectureStatusScheduler {
@@ -26,15 +27,18 @@ public class LectureStatusScheduler {
 	private final LectureEnrollmentRepository lectureEnrollmentRepository;
 	private final LectureLiveApplicationRepository liveApplicationRepository;
 	private final LectureLifecycleHandler lifecycleHandler;
+	private final LectureDiscordEvents discordEvents;
 
 	public LectureStatusScheduler(LectureRepository lectureRepository,
 								  LectureEnrollmentRepository lectureEnrollmentRepository,
 								  LectureLiveApplicationRepository liveApplicationRepository,
-								  LectureLifecycleHandler lifecycleHandler) {
+								  LectureLifecycleHandler lifecycleHandler,
+								  LectureDiscordEvents discordEvents) {
 		this.lectureRepository = lectureRepository;
 		this.lectureEnrollmentRepository = lectureEnrollmentRepository;
 		this.liveApplicationRepository = liveApplicationRepository;
 		this.lifecycleHandler = lifecycleHandler;
+		this.discordEvents = discordEvents;
 	}
 
 	@Scheduled(fixedDelayString = "${rels.lecture.lifecycle-sync-delay-ms:60000}")
@@ -62,8 +66,8 @@ public class LectureStatusScheduler {
 	}
 
 	/**
-	 * 정규 릴스가 승인 마감(목 16:20)까지 승인되지 않았으면 그 주 개설을 끝낸다(EXPIRED).
-	 * 거절 사유가 남은 강연도 승인되지 않았으므로 같이 끝낸다.
+	 * 정규 릴스가 승인 마감(목 16:20)까지 승인되지 않았으면 그 주 개설을 끝내고(EXPIRED) 연사에게 알린다.
+	 * 거절 사유가 남은 강연도 승인되지 않았으므로 같이 끝낸다. 알림은 커밋 뒤에 나간다.
 	 */
 	void expireIfApprovalDeadlinePassed(LectureEntity lecture, LocalDateTime now) {
 		if (!lecture.isRegular() || lecture.getApprovalStatus() != ApprovalStatus.PENDING) {
@@ -72,6 +76,7 @@ public class LectureStatusScheduler {
 		LocalDateTime deadline = lecture.getApprovalDeadline();
 		if (deadline != null && !now.isBefore(deadline)) {
 			lecture.updateApprovalStatus(ApprovalStatus.EXPIRED, lecture.getRejectionReason());
+			discordEvents.publish(DiscordEventType.LECTURE_NOT_OPENED, lecture);
 		}
 	}
 

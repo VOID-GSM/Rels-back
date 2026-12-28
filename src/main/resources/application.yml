@@ -47,6 +47,8 @@ rels:
     bot-url: ${DISCORD_BOT_URL:}
     bot-token: ${DISCORD_BOT_TOKEN:}
     reminder-time: ${DISCORD_REMINDER_TIME:19:00}
+    # 정규 릴스 승인 마감 전 미처리 강연 재알림(학교 시각). 기본: 목요일 12~16시 매시 정각
+    approval-reminder-cron: "0 0 12-16 * * THU"
   upload:
     dir: ${UPLOAD_DIR:${user.home}/rels-uploads}
   # 정규 릴스 주간 고정 일정(학교 시각, 요일은 MONDAY~SUNDAY). 각 시각은 앞 단계 다음에 오는 그 요일·시각이다.
