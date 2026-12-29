@@ -5,6 +5,7 @@ import java.util.Comparator;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
+import java.util.Optional;
 
 import org.springframework.stereotype.Component;
 
@@ -40,7 +41,8 @@ public class LectureLifecycleHandler {
         liveApplicationRepository.deleteByLectureIdAndUserId(enrollment.getLecture().getId(), enrollment.getUser().getId());
     }
 
-    public void promoteFirstWaitingUser(LectureEntity lecture, LocalDateTime now) {
+    /** 대기 1번(학년별 정원이면 자리가 난 학년의 첫 대기자)을 확정으로 올린다. 올린 신청을 돌려주고, 없으면 빈 값이다. */
+    public Optional<LectureEnrollmentEntity> promoteFirstWaitingUser(LectureEntity lecture, LocalDateTime now) {
         Long lectureId = lecture.getId();
         List<LectureEnrollmentEntity> enrollments = lectureEnrollmentRepository.findAllByLectureId(lectureId);
 
@@ -50,14 +52,14 @@ public class LectureLifecycleHandler {
 
         int capacity = resolveTotalCapacity(lecture);
         if (capacity > 0 && enrolled.size() >= capacity) {
-            return;
+            return Optional.empty();
         }
 
         List<LectureEnrollmentEntity> waiting = sortByRequestedOrder(enrollments.stream()
                 .filter(e -> e.getStatus() == EnrollmentStatus.WAITING)
                 .toList());
         if (waiting.isEmpty()) {
-            return;
+            return Optional.empty();
         }
 
         // 특별 강연은 마감 뒤 학년 구분 없이 올리고, 정규 릴스는 추가 모집 때도 학년별 정원을 지킨다.
@@ -67,7 +69,7 @@ public class LectureLifecycleHandler {
 
         if (!useGradeCapacity) {
             promote(waiting.get(0));
-            return;
+            return Optional.of(waiting.get(0));
         }
 
         for (LectureEnrollmentEntity candidate : waiting) {
@@ -80,9 +82,10 @@ public class LectureLifecycleHandler {
                     .count();
             if (taken < gradeCapacity) {
                 promote(candidate);
-                return;
+                return Optional.of(candidate);
             }
         }
+        return Optional.empty();
     }
 
     public void refreshLectureLifecycle(LectureEntity lecture, LocalDateTime now) {
@@ -117,14 +120,24 @@ public class LectureLifecycleHandler {
     }
 
     private void markConfirmedIfReached(LectureEntity lecture, LocalDateTime now, long enrolledCount, Long liveCount) {
-        if (lecture.isConfirmed() || lecture.getId() == null || lecture.getApprovalStatus() != ApprovalStatus.APPROVED) {
+        if (lecture.getId() == null || lecture.getApprovalStatus() != ApprovalStatus.APPROVED) {
             return;
         }
         LocalDateTime start = lecture.getLectureStartDateTime();
         if (start != null && !now.isBefore(start)) {
             return;
         }
-        if (countHeadcount(lecture, enrolledCount, liveCount) >= confirmThreshold(lecture)) {
+        if (lecture.isPrivate()) {
+            // 사설 강연은 "0명만 아니면 열림"이라, 수락된 사람이 모두 취소해 0명이 되면 다시 미확정으로 돌린다.
+            boolean reached = countHeadcount(lecture, enrolledCount, liveCount) >= PRIVATE_CONFIRM_THRESHOLD;
+            if (reached && !lecture.isConfirmed()) {
+                lecture.markConfirmed(now);
+            } else if (!reached && lecture.isConfirmed()) {
+                lecture.markConfirmed(null);
+            }
+            return;
+        }
+        if (!lecture.isConfirmed() && countHeadcount(lecture, enrolledCount, liveCount) >= confirmThreshold(lecture)) {
             lecture.markConfirmed(now);
         }
     }

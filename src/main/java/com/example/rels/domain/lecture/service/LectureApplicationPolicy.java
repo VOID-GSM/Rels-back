@@ -92,6 +92,19 @@ public class LectureApplicationPolicy {
 	}
 
 	/**
+	 * 사설 강연은 개설자가 정한 신청 마감이 지나면 좌석·라이브 신청을 받지 않는다(마감 뒤 대기 신청도 없다).
+	 */
+	public void requirePrivateBeforeDeadline(LectureEntity lecture, LocalDateTime now, String action) {
+		if (!lecture.isPrivate()) {
+			return;
+		}
+		LocalDateTime deadline = lecture.getApplicationDeadline();
+		if (deadline != null && now.isAfter(deadline)) {
+			throw new ResponseStatusException(HttpStatus.FORBIDDEN, "신청 마감이 지나 " + action + "할 수 없습니다.");
+		}
+	}
+
+	/**
 	 * 같은 시간대 다른 강연에 좌석(확정·대기)이나 라이브를 이미 신청했으면 막는다.
 	 * 같은 날 신청한 강연만 불러와 시작~종료 시각이 겹치는지 본다.
 	 *

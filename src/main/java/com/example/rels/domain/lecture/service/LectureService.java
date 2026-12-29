@@ -60,6 +60,7 @@ import java.util.Locale;
 		private final LectureLiveApplicationRepository liveApplicationRepository;
 		private final WeeklySchedule weeklySchedule;
 		private final LectureApplicationPolicy applicationPolicy;
+		private final LectureWebNotifications webNotifications;
 	
 		public LectureService(LectureRepository lectureRepository,
 							  LectureEnrollmentRepository lectureEnrollmentRepository,
@@ -74,7 +75,8 @@ import java.util.Locale;
 						  LectureLiveService lectureLiveService,
 						  LectureLiveApplicationRepository liveApplicationRepository,
 						  WeeklySchedule weeklySchedule,
-						  LectureApplicationPolicy applicationPolicy) {
+						  LectureApplicationPolicy applicationPolicy,
+						  LectureWebNotifications webNotifications) {
 			this.lectureRepository = lectureRepository;
 			this.lectureEnrollmentRepository = lectureEnrollmentRepository;
 			this.userRepository = userRepository;
@@ -89,6 +91,7 @@ import java.util.Locale;
 			this.liveApplicationRepository = liveApplicationRepository;
 			this.weeklySchedule = weeklySchedule;
 			this.applicationPolicy = applicationPolicy;
+			this.webNotifications = webNotifications;
 		}
 	
 		@Transactional
@@ -165,6 +168,9 @@ import java.util.Locale;
 			lifecycleHandler.refreshLectureLifecycle(lecture, now);
 			// 사설 강연은 승인 없이 바로 열려서 학생회 접수 알림 대신 공개 채널에 개설을 알린다.
 			discordEvents.publish(privateLecture ? DiscordEventType.PRIVATE_LECTURE_OPENED : DiscordEventType.LECTURE_SUBMITTED, lecture);
+			if (!privateLecture) {
+				webNotifications.lectureSubmitted(lecture);
+			}
 			return toLectureDetail(lecture, userId);
 		}
 	
@@ -207,6 +213,7 @@ import java.util.Locale;
 				lifecycleHandler.refreshLectureLifecycle(lecture, SchoolTime.now(), enrolledCount);
 				if (!wasApproved) {
 					discordEvents.publish(DiscordEventType.LECTURE_APPROVED, lecture);
+					webNotifications.lectureApproved(lecture);
 				}
 			}
 		}

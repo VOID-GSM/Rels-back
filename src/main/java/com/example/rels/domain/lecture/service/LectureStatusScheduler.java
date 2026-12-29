@@ -28,17 +28,20 @@ public class LectureStatusScheduler {
 	private final LectureLiveApplicationRepository liveApplicationRepository;
 	private final LectureLifecycleHandler lifecycleHandler;
 	private final LectureDiscordEvents discordEvents;
+	private final LectureWebNotifications webNotifications;
 
 	public LectureStatusScheduler(LectureRepository lectureRepository,
 								  LectureEnrollmentRepository lectureEnrollmentRepository,
 								  LectureLiveApplicationRepository liveApplicationRepository,
 								  LectureLifecycleHandler lifecycleHandler,
-								  LectureDiscordEvents discordEvents) {
+								  LectureDiscordEvents discordEvents,
+								  LectureWebNotifications webNotifications) {
 		this.lectureRepository = lectureRepository;
 		this.lectureEnrollmentRepository = lectureEnrollmentRepository;
 		this.liveApplicationRepository = liveApplicationRepository;
 		this.lifecycleHandler = lifecycleHandler;
 		this.discordEvents = discordEvents;
+		this.webNotifications = webNotifications;
 	}
 
 	@Scheduled(fixedDelayString = "${rels.lecture.lifecycle-sync-delay-ms:60000}")
@@ -77,6 +80,7 @@ public class LectureStatusScheduler {
 		if (deadline != null && !now.isBefore(deadline)) {
 			lecture.updateApprovalStatus(ApprovalStatus.EXPIRED, lecture.getRejectionReason());
 			discordEvents.publish(DiscordEventType.LECTURE_NOT_OPENED, lecture);
+			webNotifications.lectureNotOpened(lecture);
 		}
 	}
 
