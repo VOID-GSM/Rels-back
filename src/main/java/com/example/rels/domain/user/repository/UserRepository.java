@@ -10,6 +10,7 @@ import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 
 import com.example.rels.domain.user.entity.OAuthProvider;
+import com.example.rels.domain.user.entity.Role;
 import com.example.rels.domain.user.entity.SignupStatus;
 import com.example.rels.domain.user.entity.UserEntity;
 
@@ -32,6 +33,18 @@ public interface UserRepository extends JpaRepository<UserEntity, Long> {
 	Optional<UserEntity> findByOauthProviderAndOauthProviderId(OAuthProvider oauthProvider, String oauthProviderId);
 
 	List<UserEntity> findAllBySignupStatusOrderBySignupRequestedAtAscIdAsc(SignupStatus signupStatus);
+
+	/** 웹 알림용: 역할별 사용자 id(학생회 전원에게 보낼 때). */
+	@Query("select u.id from UserEntity u where u.role = :role")
+	List<Long> findIdsByRole(@Param("role") Role role);
+
+	/** 웹 알림용: 학번이 있는 가입 완료 학생. 학번 첫 자리로 학년을 거른다. */
+	@Query("""
+			select u from UserEntity u
+			where u.studentNumber is not null
+			and (u.signupStatus is null or u.signupStatus = com.example.rels.domain.user.entity.SignupStatus.APPROVED)
+			""")
+	List<UserEntity> findAllStudentsForNotification();
 
 	/**
 	 * 연사자 검색. 이름 일부 또는 학번 일부로 찾는다. 승인 전·거절된 가입 신청자는 뺀다.
