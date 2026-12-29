@@ -124,8 +124,7 @@ class LectureServiceTest {
 				lectureLiveService,
 				liveApplicationRepository,
 				weeklySchedule,
-				new LectureApplicationPolicy(new LectureTimeValidator(), lectureEnrollmentRepository, liveApplicationRepository, userRepository)
-		);
+				new LectureApplicationPolicy(new LectureTimeValidator(), lectureEnrollmentRepository, liveApplicationRepository, userRepository), mock(com.example.rels.domain.lecture.service.LectureWebNotifications.class));
 	}
 
 	@Test

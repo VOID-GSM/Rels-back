@@ -201,7 +201,7 @@ class LectureApplicationPolicyTest {
 		lecture.updateApprovalStatus(ApprovalStatus.PENDING, null);
 		when(lectureRepository.findAllByStatusNot(LectureStatus.CLOSE)).thenReturn(List.of(lecture));
 		LectureStatusScheduler scheduler = new LectureStatusScheduler(lectureRepository, lectureEnrollmentRepository,
-				liveApplicationRepository, lifecycleHandler, discordEvents);
+				liveApplicationRepository, lifecycleHandler, discordEvents, mock(com.example.rels.domain.lecture.service.LectureWebNotifications.class));
 
 		scheduler.syncLectureStatuses(APPROVAL.minusMinutes(1));
 		assertEquals(ApprovalStatus.PENDING, lecture.getApprovalStatus());
@@ -224,7 +224,7 @@ class LectureApplicationPolicyTest {
 		when(lectureRepository.findByIdForUpdate(1L)).thenReturn(Optional.of(lecture));
 		LectureEnrollmentService service = new LectureEnrollmentService(lectureEnrollmentRepository, userRepository,
 				new LectureTimeValidator(), lifecycleHandler, new LectureAccessValidator(lectureRepository),
-				liveApplicationRepository, policy);
+				liveApplicationRepository, policy, mock(com.example.rels.domain.lecture.service.LectureWebNotifications.class));
 
 		var exception = assertThrows(ResponseStatusException.class, () -> service.enroll(1L, 2L));
 
@@ -243,7 +243,7 @@ class LectureApplicationPolicyTest {
 				.thenReturn(Optional.of(TestEntityFactory.createEnrollment(lecture, student, EnrollmentStatus.WAITING, 5L)));
 		LectureEnrollmentService service = new LectureEnrollmentService(lectureEnrollmentRepository, userRepository,
 				new LectureTimeValidator(), lifecycleHandler, new LectureAccessValidator(lectureRepository),
-				liveApplicationRepository, policy);
+				liveApplicationRepository, policy, mock(com.example.rels.domain.lecture.service.LectureWebNotifications.class));
 
 		var exception = assertThrows(ResponseStatusException.class, () -> service.cancelEnrollment(1L, 2L));
 

@@ -39,6 +39,7 @@ import com.example.rels.domain.lecture.service.LectureLifecycleHandler;
 import com.example.rels.domain.lecture.service.LectureLiveApplicationService;
 import com.example.rels.domain.lecture.service.LecturePrivateRequestService;
 import com.example.rels.domain.lecture.service.LectureTimeValidator;
+import com.example.rels.domain.lecture.service.LectureWebNotifications;
 import com.example.rels.domain.user.entity.Role;
 import com.example.rels.domain.user.entity.UserEntity;
 import com.example.rels.domain.user.repository.UserRepository;
@@ -59,6 +60,9 @@ class LecturePrivateRequestServiceTest {
 	@Mock
 	private UserRepository userRepository;
 
+	@Mock
+	private LectureWebNotifications webNotifications;
+
 	private LectureLifecycleHandler lifecycleHandler;
 	private LectureAccessValidator accessValidator;
 	private LecturePrivateRequestService service;
@@ -70,7 +74,7 @@ class LecturePrivateRequestServiceTest {
 	void setUp() {
 		lifecycleHandler = new LectureLifecycleHandler(lectureEnrollmentRepository, liveApplicationRepository);
 		accessValidator = new LectureAccessValidator(lectureRepository);
-		service = new LecturePrivateRequestService(accessValidator, lectureEnrollmentRepository, liveApplicationRepository, lifecycleHandler);
+		service = new LecturePrivateRequestService(accessValidator, lectureEnrollmentRepository, liveApplicationRepository, lifecycleHandler, webNotifications);
 		creator = TestEntityFactory.createUser("creator@test.com", "개설자", "2101", Role.USER, 1L);
 		student = TestEntityFactory.createUser("student@test.com", "학생", "1101", Role.USER, 2L);
 		LocalDateTime start = LocalDateTime.now(ZoneId.of("Asia/Seoul")).plusDays(3).withHour(18).withMinute(0).withSecond(0).withNano(0);
@@ -92,7 +96,7 @@ class LecturePrivateRequestServiceTest {
 		when(lectureEnrollmentRepository.save(any(LectureEnrollmentEntity.class))).thenReturn(saved);
 		LectureEnrollmentService enrollmentService = new LectureEnrollmentService(lectureEnrollmentRepository, userRepository,
 				new LectureTimeValidator(), lifecycleHandler, accessValidator, liveApplicationRepository,
-				new LectureApplicationPolicy(new LectureTimeValidator(), lectureEnrollmentRepository, liveApplicationRepository, userRepository));
+				new LectureApplicationPolicy(new LectureTimeValidator(), lectureEnrollmentRepository, liveApplicationRepository, userRepository), webNotifications);
 
 		EnrollmentResponse response = enrollmentService.enroll(10L, 2L);
 
@@ -101,6 +105,7 @@ class LecturePrivateRequestServiceTest {
 		verify(lectureEnrollmentRepository).save(captor.capture());
 		assertEquals(EnrollmentStatus.REQUESTED, captor.getValue().getStatus());
 		verify(liveApplicationRepository, never()).deleteByLectureIdAndUserId(any(), any());
+		verify(webNotifications).privateRequestReceived(lecture, student, "좌석");
 	}
 
 	@Test
@@ -114,7 +119,7 @@ class LecturePrivateRequestServiceTest {
 		when(lectureRepository.findByIdForUpdate(12L)).thenReturn(Optional.of(closed));
 		LectureEnrollmentService enrollmentService = new LectureEnrollmentService(lectureEnrollmentRepository, userRepository,
 				new LectureTimeValidator(), lifecycleHandler, accessValidator, liveApplicationRepository,
-				new LectureApplicationPolicy(new LectureTimeValidator(), lectureEnrollmentRepository, liveApplicationRepository, userRepository));
+				new LectureApplicationPolicy(new LectureTimeValidator(), lectureEnrollmentRepository, liveApplicationRepository, userRepository), webNotifications);
 
 		var exception = assertThrows(ResponseStatusException.class, () -> enrollmentService.enroll(12L, 2L));
 
@@ -142,7 +147,7 @@ class LecturePrivateRequestServiceTest {
 		LectureLiveApplicationService liveService = new LectureLiveApplicationService(accessValidator, liveApplicationRepository,
 				lectureEnrollmentRepository, userRepository,
 				new LectureApplicationPolicy(new LectureTimeValidator(), lectureEnrollmentRepository, liveApplicationRepository, userRepository),
-				lifecycleHandler);
+				lifecycleHandler, webNotifications);
 
 		liveService.apply(10L, 2L, Role.USER);
 
@@ -164,6 +169,7 @@ class LecturePrivateRequestServiceTest {
 		assertEquals(EnrollmentStatus.ENROLLED, request.getStatus());
 		assertTrue(lecture.isConfirmed());
 		assertEquals(LectureStatus.CONFIRMED, lecture.getStatus());
+		verify(webNotifications).privateRequestAccepted(lecture, 2L, "좌석");
 	}
 
 	@Test
@@ -205,6 +211,7 @@ class LecturePrivateRequestServiceTest {
 		service.reject(10L, 2L, 1L, Role.USER);
 
 		verify(lectureEnrollmentRepository).delete(request);
+		verify(webNotifications).privateRequestRejected(lecture, 2L, "좌석");
 	}
 
 	@Test
