@@ -28,6 +28,9 @@ import jakarta.persistence.Table;
 @Table(name = "notifications", indexes = @Index(name = "idx_notifications_user_created", columnList = "user_id, created_at"))
 public class NotificationEntity {
 
+	static final int TITLE_MAX_LENGTH = 100;
+	static final int MESSAGE_MAX_LENGTH = 500;
+
 	@Id
 	@GeneratedValue(strategy = GenerationType.IDENTITY)
 	private Long id;
@@ -43,10 +46,10 @@ public class NotificationEntity {
 	@Column(name = "type", nullable = false, length = 40)
 	private NotificationType type;
 
-	@Column(name = "title", nullable = false, length = 100)
+	@Column(name = "title", nullable = false, length = TITLE_MAX_LENGTH)
 	private String title;
 
-	@Column(name = "message", nullable = false, length = 500)
+	@Column(name = "message", nullable = false, length = MESSAGE_MAX_LENGTH)
 	private String message;
 
 	/** 관련 강연. 알림을 누르면 이동할 곳이다. 강연이 지워져도 알림은 남는다. */
@@ -66,9 +69,17 @@ public class NotificationEntity {
 	public NotificationEntity(UserEntity user, NotificationType type, String title, String message, Long lectureId) {
 		this.user = user;
 		this.type = type;
-		this.title = title;
-		this.message = message;
+		// 강연 제목이 길거나 여러 개 들어가도 저장이 실패해서 원래 작업까지 롤백되지 않도록 컬럼 길이에 맞춰 자른다.
+		this.title = truncate(title, TITLE_MAX_LENGTH);
+		this.message = truncate(message, MESSAGE_MAX_LENGTH);
 		this.lectureId = lectureId;
+	}
+
+	private static String truncate(String value, int maxLength) {
+		if (value == null || value.length() <= maxLength) {
+			return value;
+		}
+		return value.substring(0, maxLength - 1) + "…";
 	}
 
 	public Long getId() {

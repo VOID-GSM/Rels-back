@@ -3,6 +3,7 @@ package com.example.rels.notification.service;
 import static org.junit.jupiter.api.Assertions.*;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyLong;
+import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.*;
 
 import java.util.List;
@@ -49,6 +50,20 @@ class NotificationServiceTest {
 		return user;
 	}
 
+	private static UserRepository.StudentNumberView student(Long id, String studentNumber) {
+		return new UserRepository.StudentNumberView() {
+			@Override
+			public Long getId() {
+				return id;
+			}
+
+			@Override
+			public String getStudentNumber() {
+				return studentNumber;
+			}
+		};
+	}
+
 	@SuppressWarnings("unchecked")
 	private List<NotificationEntity> captureSaved() {
 		ArgumentCaptor<List<NotificationEntity>> captor = ArgumentCaptor.forClass(List.class);
@@ -81,12 +96,38 @@ class NotificationServiceTest {
 	@DisplayName("학생 알림은 중점 학년만 받고, 학년이 비어 있으면 전 학년이 받는다.")
 	void notifyStudentsFiltersByGrade() {
 		when(userRepository.findAllStudentsForNotification())
-				.thenReturn(List.of(user(1L, "1101"), user(2L, "2101"), user(3L, "3101")));
+				.thenReturn(List.of(student(1L, "1101"), student(2L, "2101"), student(3L, "3101")));
 		when(userRepository.getReferenceById(anyLong())).thenAnswer(invocation -> user(invocation.getArgument(0), null));
 
 		service.notifyStudents(List.of(2, 3), NotificationType.ADDITIONAL_RECRUITMENT_OPENED, "제목", "내용", 10L);
 
 		assertEquals(List.of(2L, 3L), captureSaved().stream().map(n -> n.getUser().getId()).toList());
+	}
+
+	@Test
+	@DisplayName("제목·내용이 컬럼 길이를 넘으면 잘라서 저장한다.")
+	void truncatesLongText() {
+		NotificationEntity notification = new NotificationEntity(user(1L, "1101"), NotificationType.APPROVAL_REMINDER,
+				"가".repeat(150), "나".repeat(600), null);
+
+		assertEquals(100, notification.getTitle().length());
+		assertEquals(500, notification.getMessage().length());
+	}
+
+	@Test
+	@DisplayName("목록 size는 최대 50건으로 자르고 정렬은 최신순으로 고정한다.")
+	void getNotificationsCapsPageSize() {
+		when(notificationRepository.findAllByUserIdOrderByCreatedAtDescIdDesc(eq(1L), any()))
+				.thenReturn(org.springframework.data.domain.Page.empty());
+
+		service.getNotifications(1L, org.springframework.data.domain.PageRequest.of(0, 500,
+				org.springframework.data.domain.Sort.by("title")));
+
+		ArgumentCaptor<org.springframework.data.domain.Pageable> captor =
+				ArgumentCaptor.forClass(org.springframework.data.domain.Pageable.class);
+		verify(notificationRepository).findAllByUserIdOrderByCreatedAtDescIdDesc(eq(1L), captor.capture());
+		assertEquals(50, captor.getValue().getPageSize());
+		assertTrue(captor.getValue().getSort().isUnsorted());
 	}
 
 	@Test

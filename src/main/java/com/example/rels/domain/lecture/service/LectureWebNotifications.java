@@ -33,11 +33,12 @@ public class LectureWebNotifications {
 				quote(lecture) + " 강연이 접수됐어요. 확인 후 승인해 주세요.", lecture.getId());
 	}
 
-	/** 학생회 전원: 승인 마감 전 미처리 강연 */
+	/** 학생회 전원: 승인 마감 전 미처리 강연. 제목은 3개까지 보여 주고 나머지는 개수로 적는다. */
 	public void approvalReminder(List<LectureEntity> pending) {
-		String titles = pending.stream().map(this::quote).collect(Collectors.joining(", "));
-		notificationService.notifyAdmins(NotificationType.APPROVAL_REMINDER, "승인을 기다리는 강연이 있어요",
-				"목요일 16:20까지 처리해 주세요. " + titles, null);
+		String titles = pending.stream().limit(3).map(this::quote).collect(Collectors.joining(", "));
+		String more = pending.size() > 3 ? " 외 " + (pending.size() - 3) + "개" : "";
+		notificationService.notifyAdmins(NotificationType.APPROVAL_REMINDER, "승인을 기다리는 강연이 " + pending.size() + "개 있어요",
+				"목요일 16:20까지 처리해 주세요. " + titles + more, null);
 	}
 
 	/** 연사: 강연 승인 */

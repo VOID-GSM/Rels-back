@@ -7,6 +7,7 @@ import java.util.List;
 import java.util.Objects;
 
 import org.springframework.data.domain.Page;
+import org.springframework.data.domain.PageRequest;
 import org.springframework.data.domain.Pageable;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
@@ -19,8 +20,8 @@ import com.example.rels.domain.notification.entity.NotificationEntity;
 import com.example.rels.domain.notification.entity.NotificationType;
 import com.example.rels.domain.notification.repository.NotificationRepository;
 import com.example.rels.domain.user.entity.Role;
-import com.example.rels.domain.user.entity.UserEntity;
 import com.example.rels.domain.user.repository.UserRepository;
+import com.example.rels.domain.user.repository.UserRepository.StudentNumberView;
 
 /**
  * 웹 알림함. 알림을 만드는 쪽(강연 서비스·스케줄러)의 트랜잭션 안에서 저장해서, 그 작업이 롤백되면 알림도 남지 않는다.
@@ -28,6 +29,9 @@ import com.example.rels.domain.user.repository.UserRepository;
  */
 @Service
 public class NotificationService {
+
+	/** 목록 한 번에 최대 몇 건까지 주는지. 큰 size 요청으로 한꺼번에 읽지 않게 막는다. */
+	private static final int MAX_PAGE_SIZE = 50;
 
 	private final NotificationRepository notificationRepository;
 	private final UserRepository userRepository;
@@ -59,15 +63,17 @@ public class NotificationService {
 	@Transactional
 	public void notifyStudents(Collection<Integer> grades, NotificationType type, String title, String message, Long lectureId) {
 		List<Long> studentIds = userRepository.findAllStudentsForNotification().stream()
-				.filter(student -> grades == null || grades.isEmpty() || grades.contains(gradeOf(student)))
-				.map(UserEntity::getId)
+				.filter(student -> grades == null || grades.isEmpty() || grades.contains(gradeOf(student.getStudentNumber())))
+				.map(StudentNumberView::getId)
 				.toList();
 		notify(studentIds, type, title, message, lectureId);
 	}
 
 	@Transactional(readOnly = true)
 	public Page<NotificationResponse> getNotifications(Long userId, Pageable pageable) {
-		return notificationRepository.findAllByUserIdOrderByCreatedAtDescIdDesc(userId, pageable)
+		// 정렬은 최신순으로 고정한다. 요청의 sort는 무시하고 size는 최대 50건으로 자른다.
+		Pageable page = PageRequest.of(pageable.getPageNumber(), Math.min(pageable.getPageSize(), MAX_PAGE_SIZE));
+		return notificationRepository.findAllByUserIdOrderByCreatedAtDescIdDesc(userId, page)
 				.map(NotificationResponse::from);
 	}
 
@@ -88,8 +94,13 @@ public class NotificationService {
 		notificationRepository.markAllRead(userId, LocalDateTime.now());
 	}
 
-	private Integer gradeOf(UserEntity student) {
-		String studentNumber = student.getStudentNumber();
+	/** 만든 지 retentionDays일이 지난 알림을 지운다. 지운 건수를 돌려준다. */
+	@Transactional
+	public int deleteOlderThan(int retentionDays) {
+		return notificationRepository.deleteCreatedBefore(LocalDateTime.now().minusDays(retentionDays));
+	}
+
+	private Integer gradeOf(String studentNumber) {
 		if (studentNumber == null || studentNumber.isEmpty() || !Character.isDigit(studentNumber.charAt(0))) {
 			return null;
 		}

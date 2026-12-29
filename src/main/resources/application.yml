@@ -55,6 +55,7 @@ rels:
   notification:
     reminder-time: "19:00"
     approval-reminder-cron: "0 0 12-16 * * THU"
+    retention-days: 90                 # 이 기간이 지난 알림은 매일 04:30에 지운다
   # 정규 릴스 주간 고정 일정(학교 시각, 요일은 MONDAY~SUNDAY). 각 시각은 앞 단계 다음에 오는 그 요일·시각이다.
   schedule:
     creation-days: MONDAY,TUESDAY,WEDNESDAY
