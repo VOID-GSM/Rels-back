@@ -264,7 +264,7 @@ class LectureServiceTest {
 	@DisplayName("전체 정원과 학년별 정원을 동시에 설정하면 거절한다.")
 	void createLectureRejectsTotalAndGradeCapacityTogether() {
 		LocalDateTime deadline = LocalDateTime.now().plusHours(12);
-		var request = new LectureCreateRequest("title", "description", Map.of(1, 10), 20, "장소", LocalDate.now().plusDays(1), LocalTime.NOON, deadline, null, Set.of(), null, null, null, null, null, null, null);
+		var request = new LectureCreateRequest("title", "description", Map.of(1, 10), 20, "장소", LocalDate.now().plusDays(1), LocalTime.NOON, deadline, null, Set.of(), null, null, null, null, null, null, null, null);
 
 		var exception = assertThrows(ResponseStatusException.class, () -> lectureService.createLecture(1L, request));
 		assertEquals(HttpStatus.BAD_REQUEST, exception.getStatusCode());
@@ -276,7 +276,7 @@ class LectureServiceTest {
 		UserEntity creator = TestEntityFactory.createUser("creator@test.com", "creator", "1000000000", Role.ADMIN, 1L);
 
 		LocalDateTime deadline = LocalDateTime.now().plusHours(12);
-		var request = new LectureCreateRequest("title", "description", null, 31, "장소", LocalDate.now().plusDays(1), LocalTime.NOON, deadline, null, Set.of(), null, null, null, null, null, null, null);
+		var request = new LectureCreateRequest("title", "description", null, 31, "장소", LocalDate.now().plusDays(1), LocalTime.NOON, deadline, null, Set.of(), null, null, null, null, null, null, null, null);
 
 		when(userRepository.findById(1L)).thenReturn(Optional.of(creator));
 		doNothing().when(timeValidator).validateApplicationDeadline(any(), any(), any());
@@ -442,7 +442,7 @@ class LectureServiceTest {
 	@DisplayName("강연 진행 시간은 60분 또는 120분이 아니면 거절한다.")
 	void createLectureRejectsInvalidDuration() {
 		LocalDateTime deadline = LocalDateTime.now().plusHours(12);
-		var request = new LectureCreateRequest("title", "description", null, 20, "장소", LocalDate.now().plusDays(1), LocalTime.NOON, deadline, null, Set.of(), 90, null, null, null, null, null, null);
+		var request = new LectureCreateRequest("title", "description", null, 20, "장소", LocalDate.now().plusDays(1), LocalTime.NOON, deadline, null, Set.of(), 90, null, null, null, null, null, null, null);
 
 		var exception = assertThrows(ResponseStatusException.class, () -> lectureService.createLecture(1L, request));
 		assertEquals(HttpStatus.BAD_REQUEST, exception.getStatusCode());
@@ -452,7 +452,7 @@ class LectureServiceTest {
 	@DisplayName("강연 생성 시 진행 시간 120분을 저장한다.")
 	void createLectureStoresTwoHourDuration() {
 		UserEntity creator = TestEntityFactory.createUser("creator@test.com", "creator", "1000000000", Role.ADMIN, 1L);
-		var request = new LectureCreateRequest("title", "description", null, 20, "장소", LocalDate.now().plusDays(1), LocalTime.NOON, LocalDateTime.now().plusHours(12), null, Set.of(), 120, null, null, null, null, null, null);
+		var request = new LectureCreateRequest("title", "description", null, 20, "장소", LocalDate.now().plusDays(1), LocalTime.NOON, LocalDateTime.now().plusHours(12), null, Set.of(), 120, null, null, null, null, null, null, null);
 
 		when(userRepository.findById(1L)).thenReturn(Optional.of(creator));
 		when(lectureRepository.save(any(LectureEntity.class))).thenAnswer(invocation -> {
@@ -535,7 +535,7 @@ class LectureServiceTest {
 	@DisplayName("강연을 만들면 학생회 채널로 접수 알림을 발행한다.")
 	void createLecturePublishesSubmittedEvent() {
 		UserEntity creator = TestEntityFactory.createUser("creator@test.com", "creator", "1000000000", Role.ADMIN, 1L);
-		var request = new LectureCreateRequest("title", "description", null, 20, "장소", LocalDate.now().plusDays(1), LocalTime.NOON, LocalDateTime.now().plusHours(12), null, Set.of(), null, null, null, null, null, null, null);
+		var request = new LectureCreateRequest("title", "description", null, 20, "장소", LocalDate.now().plusDays(1), LocalTime.NOON, LocalDateTime.now().plusHours(12), null, Set.of(), null, null, null, null, null, null, null, null);
 
 		when(userRepository.findById(1L)).thenReturn(Optional.of(creator));
 		when(lectureRepository.save(any(LectureEntity.class))).thenAnswer(invocation -> {
@@ -572,7 +572,7 @@ class LectureServiceTest {
 	void createLectureStoresTargetGradesAndNormalizedTags() {
 		UserEntity creator = TestEntityFactory.createUser("creator@test.com", "creator", "1000000000", Role.ADMIN, 1L);
 		var request = new LectureCreateRequest("title", "description", null, 20, "장소", LocalDate.now().plusDays(1), LocalTime.NOON, LocalDateTime.now().plusHours(12), null, Set.of(), null,
-				Set.of(3, 2), List.of(" #Spring ", "spring", "백엔드", "  ", "C#"), null, null, null, null);
+				Set.of(3, 2), List.of(" #Spring ", "spring", "백엔드", "  ", "C#"), null, null, null, null, null);
 
 		when(userRepository.findById(1L)).thenReturn(Optional.of(creator));
 		when(lectureRepository.save(any(LectureEntity.class))).thenAnswer(invocation -> {
@@ -593,7 +593,7 @@ class LectureServiceTest {
 	@DisplayName("태그가 5개를 넘으면 거절한다.")
 	void createLectureRejectsTooManyTags() {
 		var request = new LectureCreateRequest("title", "description", null, 20, "장소", LocalDate.now().plusDays(1), LocalTime.NOON, LocalDateTime.now().plusHours(12), null, Set.of(), null,
-				null, List.of("a", "b", "c", "d", "e", "f"), null, null, null, null);
+				null, List.of("a", "b", "c", "d", "e", "f"), null, null, null, null, null);
 
 		var exception = assertThrows(ResponseStatusException.class, () -> lectureService.createLecture(1L, request));
 		assertEquals(HttpStatus.BAD_REQUEST, exception.getStatusCode());
@@ -603,7 +603,7 @@ class LectureServiceTest {
 	@DisplayName("20자가 넘는 태그는 거절한다.")
 	void createLectureRejectsTooLongTag() {
 		var request = new LectureCreateRequest("title", "description", null, 20, "장소", LocalDate.now().plusDays(1), LocalTime.NOON, LocalDateTime.now().plusHours(12), null, Set.of(), null,
-				null, List.of("a".repeat(21)), null, null, null, null);
+				null, List.of("a".repeat(21)), null, null, null, null, null);
 
 		var exception = assertThrows(ResponseStatusException.class, () -> lectureService.createLecture(1L, request));
 		assertEquals(HttpStatus.BAD_REQUEST, exception.getStatusCode());
@@ -652,7 +652,7 @@ class LectureServiceTest {
 	@DisplayName("학년별 정원이 0인 학년은 중점 학년으로 지정할 수 없다.")
 	void createLectureRejectsTargetGradeWithoutCapacity() {
 		var request = new LectureCreateRequest("title", "description", Map.of(1, 0, 2, 10, 3, 10), null, "장소", LocalDate.now().plusDays(1), LocalTime.NOON, LocalDateTime.now().plusHours(12), null, Set.of(), null,
-				Set.of(1, 2), null, null, null, null, null);
+				Set.of(1, 2), null, null, null, null, null, null);
 
 		var exception = assertThrows(ResponseStatusException.class, () -> lectureService.createLecture(1L, request));
 		assertEquals(HttpStatus.BAD_REQUEST, exception.getStatusCode());
@@ -681,7 +681,7 @@ class LectureServiceTest {
 		UserEntity creator = TestEntityFactory.createUser("creator@test.com", "creator", "1000000000", Role.ADMIN, 1L);
 		String twentyEmojis = "\uD83D\uDE00".repeat(20);
 		var request = new LectureCreateRequest("title", "description", null, 20, "장소", LocalDate.now().plusDays(1), LocalTime.NOON, LocalDateTime.now().plusHours(12), null, Set.of(), null,
-				null, List.of("Spring  Boot", "spring boot", twentyEmojis), null, null, null, null);
+				null, List.of("Spring  Boot", "spring boot", twentyEmojis), null, null, null, null, null);
 
 		when(userRepository.findById(1L)).thenReturn(Optional.of(creator));
 		when(lectureRepository.save(any(LectureEntity.class))).thenAnswer(invocation -> {
@@ -721,7 +721,7 @@ class LectureServiceTest {
 	@DisplayName("연사가 만든 강연은 정규 릴스가 되고, 보낸 날짜와 상관없이 주간 고정 일정으로 정해진다.")
 	void createLectureByUserAppliesWeeklySchedule() {
 		UserEntity creator = TestEntityFactory.createUser("creator@test.com", "creator", "1000000000", Role.USER, 1L);
-		var request = new LectureCreateRequest("title", "description", null, 20, "장소", LocalDate.now().plusDays(30), LocalTime.NOON, LocalDateTime.now().plusDays(29), null, Set.of(), 60, null, null, null, null, null, null);
+		var request = new LectureCreateRequest("title", "description", null, 20, "장소", LocalDate.now().plusDays(30), LocalTime.NOON, LocalDateTime.now().plusDays(29), null, Set.of(), 60, null, null, null, null, null, null, null);
 		when(userRepository.findById(1L)).thenReturn(Optional.of(creator));
 		stubSavedLecture();
 		LocalDateTime before = LocalDateTime.now(ZoneId.of("Asia/Seoul"));
@@ -748,7 +748,7 @@ class LectureServiceTest {
 		UserEntity creator = TestEntityFactory.createUser("admin@test.com", "admin", null, Role.ADMIN, 1L);
 		LocalDate date = LocalDate.now().plusDays(3);
 		LocalDateTime deadline = LocalDateTime.now(ZoneId.of("Asia/Seoul")).plusDays(1);
-		var request = new LectureCreateRequest("title", "description", null, 20, "장소", date, LocalTime.NOON, deadline, null, Set.of(), 120, null, null, null, null, null, null);
+		var request = new LectureCreateRequest("title", "description", null, 20, "장소", date, LocalTime.NOON, deadline, null, Set.of(), 120, null, null, null, null, null, null, null);
 		when(userRepository.findById(1L)).thenReturn(Optional.of(creator));
 		stubSavedLecture();
 
@@ -766,7 +766,7 @@ class LectureServiceTest {
 	@DisplayName("특별 강연은 날짜·시간·신청 마감 중 하나라도 없으면 거절한다.")
 	void createLectureByAdminRequiresSchedule() {
 		UserEntity creator = TestEntityFactory.createUser("admin@test.com", "admin", null, Role.ADMIN, 1L);
-		var request = new LectureCreateRequest("title", "description", null, 20, "장소", null, LocalTime.NOON, LocalDateTime.now().plusDays(1), null, Set.of(), null, null, null, null, null, null, null);
+		var request = new LectureCreateRequest("title", "description", null, 20, "장소", null, LocalTime.NOON, LocalDateTime.now().plusDays(1), null, Set.of(), null, null, null, null, null, null, null, null);
 		when(userRepository.findById(1L)).thenReturn(Optional.of(creator));
 
 		var exception = assertThrows(ResponseStatusException.class, () -> lectureService.createLecture(1L, request));
@@ -782,7 +782,7 @@ class LectureServiceTest {
 		String otherDays = Arrays.stream(DayOfWeek.values()).filter(day -> day != today).map(Enum::name).collect(Collectors.joining(","));
 		LectureService service = newService(scheduleWithCreationDays(otherDays));
 		UserEntity creator = TestEntityFactory.createUser("creator@test.com", "creator", "1000000000", Role.USER, 1L);
-		var request = new LectureCreateRequest("title", "description", null, 20, "장소", null, null, null, null, Set.of(), null, null, null, null, null, null, null);
+		var request = new LectureCreateRequest("title", "description", null, 20, "장소", null, null, null, null, Set.of(), null, null, null, null, null, null, null, null);
 		when(userRepository.findById(1L)).thenReturn(Optional.of(creator));
 
 		var exception = assertThrows(ResponseStatusException.class, () -> service.createLecture(1L, request));
@@ -826,6 +826,40 @@ class LectureServiceTest {
 
 		assertEquals(HttpStatus.BAD_REQUEST, exception.getStatusCode());
 		assertEquals(ApprovalStatus.PENDING, lecture.getApprovalStatus());
+	}
+
+	@Test
+	@DisplayName("사설 강연은 누구나 열 수 있고, 승인 없이 바로 공개되며 공개 채널에 개설 알림을 보낸다.")
+	void createPrivateLectureIsApprovedImmediately() {
+		UserEntity creator = TestEntityFactory.createUser("creator@test.com", "creator", "1000000000", Role.USER, 1L);
+		LocalDate date = LocalDate.now().plusDays(3);
+		LocalDateTime deadline = LocalDateTime.now(ZoneId.of("Asia/Seoul")).plusDays(1);
+		var request = new LectureCreateRequest("title", "description", null, 20, "홈베이스", date, LocalTime.of(18, 0), deadline, null, Set.of(), 60, null, null, null, null, null, null, true);
+		when(userRepository.findById(1L)).thenReturn(Optional.of(creator));
+		stubSavedLecture();
+
+		LectureDetailResponse response = lectureService.createLecture(1L, request);
+
+		assertEquals("PRIVATE", response.lectureType());
+		assertEquals("APPROVED", response.approvalStatus());
+		assertEquals(date, response.lectureDate());
+		verify(discordEvents).publish(eq(DiscordEventType.PRIVATE_LECTURE_OPENED), any(LectureEntity.class));
+		verify(discordEvents, never()).publish(eq(DiscordEventType.LECTURE_SUBMITTED), any(LectureEntity.class));
+	}
+
+	@Test
+	@DisplayName("사설 강연은 학생회 승인을 바꿀 수 없다.")
+	void updateLectureApprovalRejectsPrivateLecture() {
+		UserEntity creator = TestEntityFactory.createUser("creator@test.com", "creator", "1000000000", Role.USER, 1L);
+		LectureEntity lecture = TestEntityFactory.createLecture("title", "description", creator, "홈베이스", LocalDate.now().plusDays(3), LocalTime.NOON, LocalDateTime.now().plusDays(2), 20, 1L);
+		lecture.markPrivate();
+		when(lectureRepository.findByIdForUpdate(1L)).thenReturn(Optional.of(lecture));
+
+		var exception = assertThrows(ResponseStatusException.class,
+				() -> lectureService.updateLectureApproval(1L, Role.ADMIN, new LectureApprovalRequest(ApprovalStatus.PENDING, "x")));
+
+		assertEquals(HttpStatus.BAD_REQUEST, exception.getStatusCode());
+		assertEquals(ApprovalStatus.APPROVED, lecture.getApprovalStatus());
 	}
 
 	@Test

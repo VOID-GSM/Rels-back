@@ -489,6 +489,17 @@ public class LectureEntity {
 		this.lectureType = LectureType.SPECIAL;
 	}
 
+	public boolean isPrivate() {
+		return getLectureType() == LectureType.PRIVATE;
+	}
+
+	/** 사설 강연으로 정한다. 학생회 승인 없이 바로 공개되도록 승인 상태로 둔다. */
+	public void markPrivate() {
+		this.lectureType = LectureType.PRIVATE;
+		this.approvalStatus = ApprovalStatus.APPROVED;
+		this.approvedAt = LocalDateTime.now();
+	}
+
 	/**
 	 * 정규 릴스로 정하고 주간 일정을 넣는다. 1차 신청 시작·마감은 기존 신청 시작·마감 컬럼에 넣어서
 	 * 신청 시작 알림과 1차 명단 알림이 기존 로직 그대로 동작하게 한다.

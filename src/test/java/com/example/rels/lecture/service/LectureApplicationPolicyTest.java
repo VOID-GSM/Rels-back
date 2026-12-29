@@ -175,7 +175,7 @@ class LectureApplicationPolicyTest {
 
 		lifecycleHandler.refreshLectureLifecycle(lecture, now.plusHours(1), 3);
 		assertEquals(LectureStatus.CONFIRMED, lecture.getStatus());
-		verify(liveApplicationRepository, never()).countByLectureId(any());
+		verify(liveApplicationRepository, never()).countApprovedByLectureId(any());
 	}
 
 	@Test
@@ -184,7 +184,7 @@ class LectureApplicationPolicyTest {
 		LectureEntity lecture = regularLecture(false);
 		lecture.updateLiveOnly(true);
 		LocalDateTime now = APPROVAL.plusHours(1);
-		when(liveApplicationRepository.countByLectureId(1L)).thenReturn(9L, 10L);
+		when(liveApplicationRepository.countApprovedByLectureId(1L)).thenReturn(9L, 10L);
 
 		lifecycleHandler.refreshLectureLifecycle(lecture, now, 0);
 		assertFalse(lecture.isConfirmed());

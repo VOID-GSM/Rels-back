@@ -13,5 +13,6 @@ public enum DiscordEventType {
 	APPROVAL_REMINDER,   // 정규 릴스 승인 마감 전 미처리 강연 재알림(목 12시~) → 학생회 채널
 	LECTURE_NOT_OPENED,  // 승인 마감까지 승인되지 않아 그 주 미개설 → 연사 DM
 	ADDITIONAL_RECRUITMENT_OPENED, // 1차 인원 공지 + 추가 모집 오픈(월 16:20) → 공개 채널
-	ADDITIONAL_RECRUITMENT_CLOSED  // 추가 모집 마감 + 2차 명단(추가·빠진 인원) → 담당 선생님 DM
+	ADDITIONAL_RECRUITMENT_CLOSED, // 추가 모집 마감 + 2차 명단(추가·빠진 인원) → 담당 선생님 DM
+	PRIVATE_LECTURE_OPENED         // 사설 강연 개설 → 공개 채널(선택한 중점 학년만 태그, 없으면 태그 없음)
 }

@@ -62,14 +62,18 @@ public class LiveKitClient {
 		return url;
 	}
 
-	/** 방 입장 토큰. 연사는 송출 권한, 나머지는 시청만 한다. */
+	/**
+	 * 방 입장 토큰. 연사는 송출 권한, 나머지는 시청만 한다.
+	 * 이모티콘 반응은 LiveKit 데이터 메시지로 주고받아서 모두에게 데이터 송신(canPublishData)을 열어 둔다.
+	 * 데이터 메시지는 화면·소리 송출과 별개라 시청자가 영상을 내보낼 수는 없다.
+	 */
 	public String createJoinToken(String room, String identity, String name, boolean canPublish, Instant expiresAt) {
 		Map<String, Object> video = new LinkedHashMap<>();
 		video.put("room", room);
 		video.put("roomJoin", true);
 		video.put("canPublish", canPublish);
 		video.put("canSubscribe", true);
-		video.put("canPublishData", false);
+		video.put("canPublishData", true);
 		return sign(identity, name, video, expiresAt);
 	}
 

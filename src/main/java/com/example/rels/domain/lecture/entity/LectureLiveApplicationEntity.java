@@ -45,6 +45,13 @@ public class LectureLiveApplicationEntity {
 	@Column(name = "applied_at", nullable = false, updatable = false)
 	private LocalDateTime appliedAt;
 
+	/**
+	 * 사설 강연에서 개설자의 수락을 기다리는 중이면 true. 수락되면 false가 된다.
+	 * 이 컬럼이 생기기 전 신청은 null이라 수락된 것으로 본다(기존 신청이 막히지 않게 "대기 여부"로 둔다).
+	 */
+	@Column(name = "awaiting_approval")
+	private Boolean awaitingApproval;
+
 	protected LectureLiveApplicationEntity() {
 	}
 
@@ -67,5 +74,18 @@ public class LectureLiveApplicationEntity {
 
 	public LocalDateTime getAppliedAt() {
 		return appliedAt;
+	}
+
+	public boolean isApproved() {
+		return !Boolean.TRUE.equals(awaitingApproval);
+	}
+
+	/** 사설 강연 신청은 개설자가 수락할 때까지 대기로 둔다. */
+	public void markAwaitingApproval() {
+		this.awaitingApproval = true;
+	}
+
+	public void approve() {
+		this.awaitingApproval = false;
 	}
 }

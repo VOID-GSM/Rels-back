@@ -105,10 +105,13 @@ import java.util.Locale;
 
 			UserEntity creator = requireUser(userId);
 			LocalDateTime now = SchoolTime.now();
-			// 학생회가 열면 특별 강연(일정 직접 지정), 그 밖의 사람이 열면 정규 릴스(주간 고정 일정)다.
-			boolean special = creator.getRole() == Role.ADMIN;
-			if (special) {
-				// 일정 값은 특별 강연에서만 쓰므로 여기서만 검사한다. 정규 릴스는 보내도 무시한다.
+			// 사설 강연(privateLecture)은 누구나 연다. 아니면 학생회가 열면 특별 강연, 그 밖의 사람이 열면 정규 릴스다.
+			// 특별·사설 강연은 일정을 직접 정하고, 정규 릴스는 주간 고정 일정을 따른다.
+			boolean privateLecture = Boolean.TRUE.equals(request.privateLecture());
+			boolean special = !privateLecture && creator.getRole() == Role.ADMIN;
+			boolean customSchedule = special || privateLecture;
+			if (customSchedule) {
+				// 일정 값은 특별·사설 강연에서만 쓰므로 여기서만 검사한다. 정규 릴스는 보내도 무시한다.
 				validateSpecialSchedule(request.lectureDate(), request.lectureTime(), request.applicationDeadline());
 				timeValidator.validateApplicationDeadline(request.lectureDate(), request.lectureTime(), request.applicationDeadline());
 				timeValidator.validateApplicationOpenAt(request.applicationOpenAt(), request.applicationDeadline());
@@ -133,9 +136,16 @@ import java.util.Locale;
 			);
 			lecture.setCapacityByGrade(capacityByGrade);
 			lecture.updateLiveOnly(liveOnly);
-			if (special) {
-				lecture.markSpecial();
-				lecture.updateApplicationOpenAt(request.applicationOpenAt());
+			if (customSchedule) {
+				if (privateLecture) {
+					lecture.markPrivate();
+				} else {
+					lecture.markSpecial();
+				}
+				// 사설 강연은 승인 절차가 없어서, 신청 시작 시각을 비우면 개설하자마자 신청을 받는다.
+				lecture.updateApplicationOpenAt(request.applicationOpenAt() == null && privateLecture
+						? now
+						: request.applicationOpenAt());
 				lecture.updateDurationMinutes(request.durationMinutes() == null
 						? LectureEntity.DEFAULT_DURATION_MINUTES
 						: request.durationMinutes());
@@ -153,7 +163,8 @@ import java.util.Locale;
 			lecture = lectureRepository.save(lecture);
 			surveyService.syncQuestions(lecture, request.surveyQuestions());
 			lifecycleHandler.refreshLectureLifecycle(lecture, now);
-			discordEvents.publish(DiscordEventType.LECTURE_SUBMITTED, lecture);
+			// 사설 강연은 승인 없이 바로 열려서 학생회 접수 알림 대신 공개 채널에 개설을 알린다.
+			discordEvents.publish(privateLecture ? DiscordEventType.PRIVATE_LECTURE_OPENED : DiscordEventType.LECTURE_SUBMITTED, lecture);
 			return toLectureDetail(lecture, userId);
 		}
 	
@@ -184,6 +195,9 @@ import java.util.Locale;
 				throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "승인 마감 처리는 직접 할 수 없습니다.");
 			}
 			LectureEntity lecture = accessValidator.requireLectureForUpdate(lectureId);
+			if (lecture.isPrivate()) {
+				throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "사설 강연은 학생회 승인 없이 열립니다.");
+			}
 			validateWithinApprovalDeadline(lecture);
 			boolean wasApproved = lecture.getApprovalStatus() == ApprovalStatus.APPROVED;
 			lecture.updateApprovalStatus(request.approvalStatus(), request.rejectionReason());
@@ -228,11 +242,15 @@ import java.util.Locale;
 			Integer totalCapacity = liveOnly ? null : request.totalCapacity();
 			// 정규 릴스는 일정이 주간 고정이라 날짜·신청 시각·진행 시간은 보내도 그대로 둔다.
 			boolean regular = lecture.isRegular();
+			// 사설 강연은 신청 시작 시각을 비워 보내면 기존 값을 유지한다(비우면 승인일 16:20 규칙이 적용되는 특별 강연과 다르다).
+			LocalDateTime requestedOpenAt = request.applicationOpenAt() == null && lecture.isPrivate()
+					? lecture.getApplicationOpenAt()
+					: request.applicationOpenAt();
 			if (!regular) {
 				validateSpecialSchedule(request.lectureDate(), request.lectureTime(), request.applicationDeadline());
 				timeValidator.validateApplicationDeadline(request.lectureDate(), request.lectureTime(), request.applicationDeadline());
-				timeValidator.validateApplicationOpenAt(request.applicationOpenAt(), request.applicationDeadline());
-				validateApplicationOpenAtChange(lecture, request.applicationOpenAt());
+				timeValidator.validateApplicationOpenAt(requestedOpenAt, request.applicationDeadline());
+				validateApplicationOpenAtChange(lecture, requestedOpenAt);
 				validateDurationChange(lecture, request.durationMinutes());
 			}
 			// 중점 학년을 보내지 않으면(유지) 기존 중점 학년과 새 정원을 맞춰 본다.
@@ -251,7 +269,7 @@ import java.util.Locale;
 					regular ? lecture.getApplicationDeadline() : request.applicationDeadline()
 			);
 			if (!regular) {
-				lecture.updateApplicationOpenAt(request.applicationOpenAt());
+				lecture.updateApplicationOpenAt(requestedOpenAt);
 				if (request.durationMinutes() != null) {
 					lecture.updateDurationMinutes(request.durationMinutes());
 				}
@@ -549,16 +567,19 @@ import java.util.Locale;
 					surveyService.getQuestions(lecture.getId()),
 					lecture.getLiveModeSetting().name(),
 					// 좌석 확정자는 라이브 신청 없이 볼 수 있어 함께 센다. 확정되면 라이브 신청은 지워져 겹치지 않는다.
-					enrolledCount + liveApplicationRepository.countByLectureId(lecture.getId()),
+					enrolledCount + liveApplicationRepository.countApprovedByLectureId(lecture.getId()),
 					EnrollmentStatus.ENROLLED.name().equals(myEnrollmentStatus)
-							|| (userId != null && liveApplicationRepository.existsByLectureIdAndUserId(lecture.getId(), userId)),
+							|| (userId != null && liveApplicationRepository.existsApprovedByLectureIdAndUserId(lecture.getId(), userId)),
 					lecture.getLectureType().name(),
 					lecture.getApprovalDeadline(),
 					lecture.getAdditionalOpenAt(),
 					lecture.getAdditionalDeadline(),
 					applicationPolicy.resolvePhase(lecture, SchoolTime.now()).name(),
 					lecture.isConfirmed() || lectureStatus == LectureStatus.CONFIRMED,
-					lecture.isLiveOnly()
+					lecture.isLiveOnly(),
+					userId != null && liveApplicationRepository.findByLectureIdAndUserId(lecture.getId(), userId)
+							.map(application -> !application.isApproved())
+							.orElse(false)
 			);
 		}
 	
@@ -653,7 +674,8 @@ import java.util.Locale;
 					lecture.getId(),
 					lecture.getTitle(),
 					lecture.getStatus().name(),
-					"LIVE",
+					// 사설 강연에서 개설자 수락 전이면 LIVE_REQUESTED다.
+					application.isApproved() ? "LIVE" : "LIVE_REQUESTED",
 					lecture.getCreator().getName(),
 					lecture.getCreator().getStudentNumber(),
 					lecture.getLectureLocation(),

@@ -255,7 +255,7 @@ class LectureLiveServiceTest {
 		LectureEntity lecture = lectureStartingIn(-5);
 		lecture.startLive(LiveMode.CAM, LocalDateTime.now(SCHOOL_ZONE));
 		when(lectureEnrollmentRepository.findByLectureIdAndUserId(10L, 2L)).thenReturn(Optional.empty());
-		when(liveApplicationRepository.existsByLectureIdAndUserId(10L, 2L)).thenReturn(true);
+		when(liveApplicationRepository.existsApprovedByLectureIdAndUserId(10L, 2L)).thenReturn(true);
 		when(userRepository.findById(2L)).thenReturn(Optional.of(student));
 		when(liveKitClient.createJoinToken(anyString(), anyString(), anyString(), eq(false), any())).thenReturn("token");
 

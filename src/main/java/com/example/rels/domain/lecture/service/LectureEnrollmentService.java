@@ -93,8 +93,14 @@ public class LectureEnrollmentService {
 		long enrolledCount = lectureEnrollmentRepository.countByLectureIdAndStatus(lectureId, EnrollmentStatus.ENROLLED);
 		long waitingCount = lectureEnrollmentRepository.countByLectureIdAndStatus(lectureId, EnrollmentStatus.WAITING);
 
-		boolean isFull = isAfterApplicationDeadline || isCapacityFull(lecture, user, enrolledCount);
-		EnrollmentStatus status = isFull ? EnrollmentStatus.WAITING : EnrollmentStatus.ENROLLED;
+		EnrollmentStatus status;
+		if (lecture.isPrivate()) {
+			// 사설 강연은 개설자가 수락해야 확정된다. 정원은 수락할 때 본다.
+			status = EnrollmentStatus.REQUESTED;
+		} else {
+			boolean isFull = isAfterApplicationDeadline || isCapacityFull(lecture, user, enrolledCount);
+			status = isFull ? EnrollmentStatus.WAITING : EnrollmentStatus.ENROLLED;
+		}
 		// 라이브로만 신청했던 사람이 좌석이 확정되면 라이브 신청은 필요 없어 지운다.
 		// 대기가 되면 라이브 신청을 남겨 둬서 계속 볼 수 있고, 나중에 확정될 때 지운다(LectureLifecycleHandler.promote).
 		if (status == EnrollmentStatus.ENROLLED) {

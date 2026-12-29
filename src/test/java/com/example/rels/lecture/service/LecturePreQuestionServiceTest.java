@@ -103,7 +103,7 @@ class LecturePreQuestionServiceTest {
 	void createAllowsLiveApplicant() {
 		lecture(LocalDate.now().plusDays(1), true);
 		when(lectureEnrollmentRepository.findByLectureIdAndUserId(10L, 2L)).thenReturn(Optional.empty());
-		when(liveApplicationRepository.existsByLectureIdAndUserId(10L, 2L)).thenReturn(true);
+		when(liveApplicationRepository.existsApprovedByLectureIdAndUserId(10L, 2L)).thenReturn(true);
 		when(userRepository.findById(2L)).thenReturn(Optional.of(student));
 		when(preQuestionRepository.save(any(LecturePreQuestionEntity.class))).thenAnswer(invocation -> invocation.getArgument(0));
 
