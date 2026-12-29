@@ -36,19 +36,22 @@ public class LectureLiveApplicationService {
 	private final UserRepository userRepository;
 	private final LectureApplicationPolicy applicationPolicy;
 	private final LectureLifecycleHandler lifecycleHandler;
+	private final LectureWebNotifications webNotifications;
 
 	public LectureLiveApplicationService(LectureAccessValidator accessValidator,
 										 LectureLiveApplicationRepository liveApplicationRepository,
 										 LectureEnrollmentRepository lectureEnrollmentRepository,
 										 UserRepository userRepository,
 										 LectureApplicationPolicy applicationPolicy,
-										 LectureLifecycleHandler lifecycleHandler) {
+										 LectureLifecycleHandler lifecycleHandler,
+										 LectureWebNotifications webNotifications) {
 		this.accessValidator = accessValidator;
 		this.liveApplicationRepository = liveApplicationRepository;
 		this.lectureEnrollmentRepository = lectureEnrollmentRepository;
 		this.userRepository = userRepository;
 		this.applicationPolicy = applicationPolicy;
 		this.lifecycleHandler = lifecycleHandler;
+		this.webNotifications = webNotifications;
 	}
 
 	/** 강연에 락을 걸어 좌석 신청과 동시에 들어와도 한쪽으로만 처리되게 한다. */
@@ -87,6 +90,9 @@ public class LectureLiveApplicationService {
 			application.markAwaitingApproval();
 		}
 		liveApplicationRepository.save(application);
+		if (!application.isApproved()) {
+			webNotifications.privateRequestReceived(lecture, user, "라이브");
+		}
 		// 라이브 전용 강연은 라이브 신청 10명이 개설 기준이라 확정 여부를 다시 본다.
 		lifecycleHandler.refreshLectureLifecycle(lecture, now);
 	}

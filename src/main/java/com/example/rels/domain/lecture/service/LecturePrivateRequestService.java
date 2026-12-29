@@ -36,15 +36,18 @@ public class LecturePrivateRequestService {
 	private final LectureEnrollmentRepository lectureEnrollmentRepository;
 	private final LectureLiveApplicationRepository liveApplicationRepository;
 	private final LectureLifecycleHandler lifecycleHandler;
+	private final LectureWebNotifications webNotifications;
 
 	public LecturePrivateRequestService(LectureAccessValidator accessValidator,
 										LectureEnrollmentRepository lectureEnrollmentRepository,
 										LectureLiveApplicationRepository liveApplicationRepository,
-										LectureLifecycleHandler lifecycleHandler) {
+										LectureLifecycleHandler lifecycleHandler,
+										LectureWebNotifications webNotifications) {
 		this.accessValidator = accessValidator;
 		this.lectureEnrollmentRepository = lectureEnrollmentRepository;
 		this.liveApplicationRepository = liveApplicationRepository;
 		this.lifecycleHandler = lifecycleHandler;
+		this.webNotifications = webNotifications;
 	}
 
 	/** 수락 대기 중인 좌석·라이브 신청을 신청 순으로 보여 준다. */
@@ -76,10 +79,12 @@ public class LecturePrivateRequestService {
 			LectureEnrollmentEntity enrollment = seatRequest.get();
 			validateSeatAvailable(lecture, enrollment.getUser());
 			lifecycleHandler.promote(enrollment);
+			webNotifications.privateRequestAccepted(lecture, targetUserId, "좌석");
 		} else {
 			findLiveRequest(lectureId, targetUserId)
 					.orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "수락 대기 중인 신청이 없습니다."))
 					.approve();
+			webNotifications.privateRequestAccepted(lecture, targetUserId, "라이브");
 		}
 		lifecycleHandler.refreshLectureLifecycle(lecture, SchoolTime.now());
 	}
@@ -93,11 +98,13 @@ public class LecturePrivateRequestService {
 		Optional<LectureEnrollmentEntity> seatRequest = findSeatRequest(lectureId, targetUserId);
 		if (seatRequest.isPresent()) {
 			lectureEnrollmentRepository.delete(seatRequest.get());
+			webNotifications.privateRequestRejected(lecture, targetUserId, "좌석");
 			return;
 		}
 		LectureLiveApplicationEntity liveRequest = findLiveRequest(lectureId, targetUserId)
 				.orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "수락 대기 중인 신청이 없습니다."));
 		liveApplicationRepository.delete(liveRequest);
+		webNotifications.privateRequestRejected(lecture, targetUserId, "라이브");
 	}
 
 	private void requirePrivateManager(LectureEntity lecture, Long userId, Role role) {

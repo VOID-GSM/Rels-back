@@ -33,6 +33,7 @@ public class LectureEnrollmentService {
 	private final LectureAccessValidator accessValidator;
 	private final LectureLiveApplicationRepository liveApplicationRepository;
 	private final LectureApplicationPolicy applicationPolicy;
+	private final LectureWebNotifications webNotifications;
 
 	public LectureEnrollmentService(LectureEnrollmentRepository lectureEnrollmentRepository,
 									UserRepository userRepository,
@@ -40,7 +41,8 @@ public class LectureEnrollmentService {
 									LectureLifecycleHandler lifecycleHandler,
 									LectureAccessValidator accessValidator,
 									LectureLiveApplicationRepository liveApplicationRepository,
-									LectureApplicationPolicy applicationPolicy) {
+									LectureApplicationPolicy applicationPolicy,
+									LectureWebNotifications webNotifications) {
 		this.lectureEnrollmentRepository = lectureEnrollmentRepository;
 		this.userRepository = userRepository;
 		this.timeValidator = timeValidator;
@@ -48,6 +50,7 @@ public class LectureEnrollmentService {
 		this.accessValidator = accessValidator;
 		this.liveApplicationRepository = liveApplicationRepository;
 		this.applicationPolicy = applicationPolicy;
+		this.webNotifications = webNotifications;
 	}
 
 	@Transactional
@@ -108,6 +111,9 @@ public class LectureEnrollmentService {
 			liveApplicationRepository.deleteByLectureIdAndUserId(lectureId, userId);
 		}
 		LectureEnrollmentEntity savedEnrollment = lectureEnrollmentRepository.save(new LectureEnrollmentEntity(lecture, user, status));
+		if (status == EnrollmentStatus.REQUESTED) {
+			webNotifications.privateRequestReceived(lecture, user, "좌석");
+		}
 
 		if (status == EnrollmentStatus.ENROLLED) {
 			lifecycleHandler.refreshLectureLifecycle(lecture, now, enrolledCount + 1);
@@ -185,7 +191,8 @@ public class LectureEnrollmentService {
 		lectureEnrollmentRepository.flush();
 
 		if (canceledStatus == EnrollmentStatus.ENROLLED && canPromoteWaiting(lecture, now)) {
-			lifecycleHandler.promoteFirstWaitingUser(lecture, now);
+			lifecycleHandler.promoteFirstWaitingUser(lecture, now)
+					.ifPresent(promoted -> webNotifications.enrollmentPromoted(lecture, promoted.getUser().getId()));
 		}
 
 		long enrolledCount = lectureEnrollmentRepository.countByLectureIdAndStatus(lectureId, EnrollmentStatus.ENROLLED);
@@ -245,6 +252,7 @@ public class LectureEnrollmentService {
 		long waitingCount = lectureEnrollmentRepository.countByLectureIdAndStatus(lectureId, EnrollmentStatus.WAITING);
 
 		lifecycleHandler.promote(enrollment);
+		webNotifications.enrollmentPromoted(lecture, enrollmentUserId);
 
 		lifecycleHandler.refreshLectureLifecycle(lecture, SchoolTime.now(), enrolledCount + 1);
 

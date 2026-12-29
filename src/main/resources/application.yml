@@ -51,6 +51,10 @@ rels:
     approval-reminder-cron: "0 0 12-16 * * THU"
   upload:
     dir: ${UPLOAD_DIR:${user.home}/rels-uploads}
+  # 웹 알림함(디스코드와 별개). 강연 당일 안내 시각과 목요일 승인 마감 재알림 시각(학교 시각).
+  notification:
+    reminder-time: "19:00"
+    approval-reminder-cron: "0 0 12-16 * * THU"
   # 정규 릴스 주간 고정 일정(학교 시각, 요일은 MONDAY~SUNDAY). 각 시각은 앞 단계 다음에 오는 그 요일·시각이다.
   schedule:
     creation-days: MONDAY,TUESDAY,WEDNESDAY

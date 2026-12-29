@@ -198,6 +198,16 @@ public class LectureEntity {
 	@Column(name = "second_roster_notified_at")
 	private LocalDateTime secondRosterNotifiedAt;
 
+	/* 웹 알림함 알림을 보낸(또는 보내지 않고 넘긴) 시각. 디스코드 알림과 따로 남긴다. */
+	@Column(name = "web_confirmed_notified_at")
+	private LocalDateTime webConfirmedNotifiedAt;
+
+	@Column(name = "web_additional_open_notified_at")
+	private LocalDateTime webAdditionalOpenNotifiedAt;
+
+	@Column(name = "web_reminder_notified_at")
+	private LocalDateTime webReminderNotifiedAt;
+
 	/** 1차 명단을 보낼 때의 현장·라이브 명단. 2차 명단의 추가·빠진 인원 계산에 쓴다. */
 	@ElementCollection
 	@CollectionTable(name = "lecture_first_roster", joinColumns = @JoinColumn(name = "lecture_id"))
@@ -564,6 +574,30 @@ public class LectureEntity {
 
 	public void markSecondRosterNotified(LocalDateTime at) {
 		this.secondRosterNotifiedAt = at;
+	}
+
+	public LocalDateTime getWebConfirmedNotifiedAt() {
+		return webConfirmedNotifiedAt;
+	}
+
+	public void markWebConfirmedNotified(LocalDateTime at) {
+		this.webConfirmedNotifiedAt = at;
+	}
+
+	public LocalDateTime getWebAdditionalOpenNotifiedAt() {
+		return webAdditionalOpenNotifiedAt;
+	}
+
+	public void markWebAdditionalOpenNotified(LocalDateTime at) {
+		this.webAdditionalOpenNotifiedAt = at;
+	}
+
+	public LocalDateTime getWebReminderNotifiedAt() {
+		return webReminderNotifiedAt;
+	}
+
+	public void markWebReminderNotified(LocalDateTime at) {
+		this.webReminderNotifiedAt = at;
 	}
 
 	public List<RosterEntry> getFirstRoster() {
