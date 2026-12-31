@@ -59,6 +59,26 @@ public class LectureMaterialController {
 				.body(file.resource());
 	}
 
+	/**
+	 * 미리보기. PDF는 원본 PDF, PPT는 첫 장 PNG를 inline으로 준다(브라우저가 바로 보여 준다).
+	 * PPT 미리보기를 만들 수 없으면 404이고, 그때는 다운로드로 확인한다.
+	 */
+	@GetMapping("/{materialId}/preview")
+	public ResponseEntity<Resource> preview(
+			@PathVariable Long lectureId,
+			@PathVariable Long materialId,
+			@AuthenticationPrincipal AuthenticatedUser currentUser) {
+		AuthenticatedUser user = requireUser(currentUser);
+		MaterialFile file = materialService.preview(lectureId, materialId, user.userId(), user.role());
+		ContentDisposition disposition = ContentDisposition.inline()
+				.filename(file.originalName(), StandardCharsets.UTF_8)
+				.build();
+		return ResponseEntity.ok()
+				.contentType(MediaType.parseMediaType(file.contentType()))
+				.header(HttpHeaders.CONTENT_DISPOSITION, disposition.toString())
+				.body(file.resource());
+	}
+
 	@DeleteMapping("/{materialId}")
 	public ResponseEntity<Void> delete(
 			@PathVariable Long lectureId,

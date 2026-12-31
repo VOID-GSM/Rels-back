@@ -33,6 +33,10 @@ dependencies {
 	implementation 'io.jsonwebtoken:jjwt-api:0.12.7'
 	implementation 'org.springdoc:springdoc-openapi-starter-webmvc-ui:2.8.8'
 
+	// 강연 자료 미리보기: PPT 첫 장을 이미지로 그린다(.pptx는 poi-ooxml, .ppt는 poi-scratchpad)
+	implementation 'org.apache.poi:poi-ooxml:5.5.1'
+	implementation 'org.apache.poi:poi-scratchpad:5.5.1'
+
 	compileOnly 'org.projectlombok:lombok:1.18.38'
 	annotationProcessor 'org.projectlombok:lombok:1.18.38'
 
