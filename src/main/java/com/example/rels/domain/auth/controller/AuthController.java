@@ -103,7 +103,8 @@ public class AuthController {
 				currentUser.name(),
 				currentUser.studentNumber(),
 				currentUser.role().name(),
-				user.getUserType().name());
+				user.getUserType().name(),
+				user.isTutorialCompleted());
 	}
 }
 

@@ -24,6 +24,8 @@ public class LectureMaterialService {
 	static final int MAX_MATERIAL_COUNT = 10;
 	static final long MAX_FILE_SIZE = 50L * 1024 * 1024;
 
+	static final String PDF_CONTENT_TYPE = "application/pdf";
+
 	/** 허용 확장자와 응답에 쓸 Content-Type. 브라우저가 보낸 Content-Type은 믿지 않는다. */
 	private static final Map<String, String> CONTENT_TYPES = Map.of(
 			"ppt", "application/vnd.ms-powerpoint",
@@ -34,15 +36,18 @@ public class LectureMaterialService {
 	private final UserRepository userRepository;
 	private final LectureAccessValidator accessValidator;
 	private final LectureMaterialStorage storage;
+	private final LectureMaterialPreviews previews;
 
 	public LectureMaterialService(LectureMaterialRepository lectureMaterialRepository,
 								  UserRepository userRepository,
 								  LectureAccessValidator accessValidator,
-								  LectureMaterialStorage storage) {
+								  LectureMaterialStorage storage,
+								  LectureMaterialPreviews previews) {
 		this.lectureMaterialRepository = lectureMaterialRepository;
 		this.userRepository = userRepository;
 		this.accessValidator = accessValidator;
 		this.storage = storage;
+		this.previews = previews;
 	}
 
 	/**
@@ -80,7 +85,34 @@ public class LectureMaterialService {
 
 		LectureMaterialEntity saved = lectureMaterialRepository.save(new LectureMaterialEntity(
 				lecture, uploader, originalName, storedName, CONTENT_TYPES.get(extension), file.getSize()));
+		if (!PDF_CONTENT_TYPE.equals(saved.getContentType())) {
+			// PPT는 첫 장 미리보기를 커밋 뒤 백그라운드에서 미리 만들어 둔다.
+			storage.runAfterCommit(() -> previews.generateInBackground(lectureId, storedName));
+		}
 		return LectureMaterialResponse.from(saved);
+	}
+
+	/**
+	 * 미리보기. PDF는 원본을 그대로 주고(브라우저가 바로 연다), PPT는 첫 장 이미지(PNG)를 준다.
+	 * 미리보기를 만들 수 없는 PPT(아주 큰 파일, 깨진 파일 등)는 404이고, 그 자료는 다운로드로 확인한다.
+	 * 열람 규칙은 다운로드와 같다.
+	 */
+	public MaterialFile preview(Long lectureId, Long materialId, Long userId, Role role) {
+		LectureEntity lecture = accessValidator.requireLecture(lectureId);
+		accessValidator.validateApprovalVisibility(lecture, userId, role);
+		LectureMaterialEntity material = requireMaterial(lectureId, materialId);
+		if (PDF_CONTENT_TYPE.equals(material.getContentType())) {
+			return new MaterialFile(storage.load(lectureId, material.getStoredName()),
+					material.getOriginalName(), material.getContentType());
+		}
+		Resource image = previews.getOrCreate(lectureId, material.getStoredName())
+				.orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "이 자료는 미리보기를 만들 수 없습니다. 다운로드 후 확인해 주세요."));
+		return new MaterialFile(image, baseName(material.getOriginalName()) + ".png", "image/png");
+	}
+
+	private String baseName(String fileName) {
+		int dot = fileName.lastIndexOf('.');
+		return dot <= 0 ? fileName : fileName.substring(0, dot);
 	}
 
 	/** 로그인한 사람이면 누구나 받는다. 승인 전 강연은 기존 열람 규칙(연사·학생회만)을 따른다. */
