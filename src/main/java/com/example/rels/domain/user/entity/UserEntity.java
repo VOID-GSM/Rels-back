@@ -61,6 +61,10 @@ public class UserEntity {
 	@Column(name = "signup_rejection_reason", length = 200)
 	private String signupRejectionReason;
 
+	/** 첫 로그인 튜토리얼을 끝낸(또는 건너뛴) 시각. 비어 있으면 아직 안 본 것이다. 기기와 상관없이 계정에 남긴다. */
+	@Column(name = "tutorial_completed_at")
+	private LocalDateTime tutorialCompletedAt;
+
 	protected UserEntity() {
 	}
 
@@ -159,6 +163,17 @@ public class UserEntity {
 	public void decideSignup(SignupStatus status, String rejectionReason) {
 		this.signupStatus = status;
 		this.signupRejectionReason = status == SignupStatus.REJECTED ? rejectionReason : null;
+	}
+
+	public boolean isTutorialCompleted() {
+		return tutorialCompletedAt != null;
+	}
+
+	/** 이미 끝냈으면 처음 끝낸 시각을 그대로 둔다. */
+	public void completeTutorial(LocalDateTime at) {
+		if (tutorialCompletedAt == null) {
+			this.tutorialCompletedAt = at;
+		}
 	}
 }
 

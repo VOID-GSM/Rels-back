@@ -1,11 +1,13 @@
 package com.example.rels.domain.user.service;
 
+import java.time.LocalDateTime;
 import java.util.List;
 
 import org.springframework.data.domain.PageRequest;
-
+import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.web.server.ResponseStatusException;
 
 import com.example.rels.domain.user.dto.UserSummaryResponse;
 import com.example.rels.domain.user.repository.UserRepository;
@@ -17,6 +19,14 @@ public class UserService {
 
 	public UserService(UserRepository userRepository) {
 		this.userRepository = userRepository;
+	}
+
+	/** 첫 로그인 튜토리얼을 끝냈다고 남긴다. 마이페이지에서 다시 보는 것은 기록과 상관없이 프론트가 띄운다. */
+	@Transactional
+	public void completeTutorial(Long userId) {
+		userRepository.findById(userId)
+				.orElseThrow(() -> new ResponseStatusException(HttpStatus.UNAUTHORIZED, "사용자를 찾을 수 없습니다."))
+				.completeTutorial(LocalDateTime.now());
 	}
 
 	/**
