@@ -223,7 +223,10 @@ class LectureMaterialServiceTest {
 
 		assertEquals("image/png", file.contentType());
 		assertEquals("발표.png", file.originalName());
-		byte[] png = file.resource().getInputStream().readAllBytes();
+		byte[] png;
+		try (var in = file.resource().getInputStream()) {
+			png = in.readAllBytes();
+		}
 		assertEquals((byte) 0x89, png[0]);
 		assertEquals('P', png[1]);
 		assertTrue(Files.exists(uploadDir.resolve("10").resolve(storedName + ".preview.png")));

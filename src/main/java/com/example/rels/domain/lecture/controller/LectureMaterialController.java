@@ -1,8 +1,10 @@
 package com.example.rels.domain.lecture.controller;
 
 import java.nio.charset.StandardCharsets;
+import java.time.Duration;
 
 import org.springframework.core.io.Resource;
+import org.springframework.http.CacheControl;
 import org.springframework.http.ContentDisposition;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpStatus;
@@ -73,7 +75,9 @@ public class LectureMaterialController {
 		ContentDisposition disposition = ContentDisposition.inline()
 				.filename(file.originalName(), StandardCharsets.UTF_8)
 				.build();
+		// 자료는 올린 뒤 바뀌지 않아(바꾸면 새 자료가 된다) 본인 브라우저에서만 1시간 캐시한다. 로그인 자료라 공용 캐시는 막는다.
 		return ResponseEntity.ok()
+				.cacheControl(CacheControl.maxAge(Duration.ofHours(1)).cachePrivate())
 				.contentType(MediaType.parseMediaType(file.contentType()))
 				.header(HttpHeaders.CONTENT_DISPOSITION, disposition.toString())
 				.body(file.resource());

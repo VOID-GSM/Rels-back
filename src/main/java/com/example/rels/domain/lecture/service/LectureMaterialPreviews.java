@@ -27,7 +27,10 @@ public class LectureMaterialPreviews {
 		getOrCreate(lectureId, storedName);
 	}
 
-	/** 만들어 둔 이미지가 있으면 그것을, 없으면 지금 그려서 돌려준다. 그릴 수 없는 자료면 빈 값이다. */
+	/**
+	 * 만들어 둔 이미지가 있으면 그것을, 없으면 지금 그려서 돌려준다. 그릴 수 없는 자료면 빈 값이다.
+	 * 지금 그리는 경우는 이 기능 전에 올린 자료나 백그라운드 생성이 끝나기 전에 연 경우뿐이다.
+	 */
 	public Optional<Resource> getOrCreate(Long lectureId, String storedName) {
 		Optional<Resource> cached = storage.loadPreview(lectureId, storedName);
 		if (cached.isPresent()) {
